@@ -221,7 +221,7 @@ describe('fusion counts', () => {
     // history overlaps web on purpose, so the row is counted in both. The defect
     // was the consumer: buildSingleRetrievalDiagnostics summed the two buckets
     // and reported two selected web sources where one card was shown.
-    expect(fused.counts).toEqual({ web: 1, local: 0, history: 1, total: 1 })
+    expect(fused.counts).toEqual({ web: 1, local: 0, history: 1, saved: 0, total: 1 })
     expect(fused.counts.web).toBe(fused.results.length)
   })
 })
@@ -280,8 +280,8 @@ describe('fusion limits', () => {
     }, 0)
 
     expect(fused.results).toEqual([])
-    expect(fused.counts).toEqual({ web: 0, local: 0, history: 0, total: 0 })
-    expect(fused.available).toEqual({ web: 10, local: 1, history: 1 })
+    expect(fused.counts).toEqual({ web: 0, local: 0, history: 0, saved: 0, total: 0 })
+    expect(fused.available).toEqual({ web: 10, local: 1, history: 1, saved: 0 })
   })
 
   it('never returns more rows than the requested limit', () => {

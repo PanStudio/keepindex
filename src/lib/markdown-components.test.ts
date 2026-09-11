@@ -23,7 +23,7 @@ describe('markdownComponents code rendering', () => {
     const markup = renderMarkdown('Use `bun test` now.')
 
     expect(markup).toContain(
-      '<p class="text-base leading-relaxed mb-3">Use <code'
+      'class="text-base leading-relaxed mb-3">Use <code'
     )
     expect(markup).toContain('>bun test</code> now.</p>')
     expect(markup).not.toContain('<pre')

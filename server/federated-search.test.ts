@@ -54,7 +54,7 @@ describe('weighted reciprocal-rank fusion', () => {
       browser: 'chrome',
       sourceTypes: ['history', 'web'],
     })
-    expect(fused.counts).toEqual({ web: 1, local: 0, history: 1, total: 1 })
+    expect(fused.counts).toEqual({ web: 1, local: 0, history: 1, saved: 0, total: 1 })
   })
 
   test('caps one host and one file before backfilling', () => {
