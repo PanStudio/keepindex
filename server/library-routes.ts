@@ -1,10 +1,13 @@
 import type { Hono } from 'hono'
+import { realpath } from 'node:fs/promises'
+import { redactDiagnostics } from './retention'
 import type { QueryRecord } from './database'
 import {
   LibraryConflictError,
   LibraryNotFoundError,
   LibraryValidationError,
   renderLibraryMarkdown,
+  validateLibraryImport,
   type LibraryListQuery,
   type LibraryService,
   type LibraryStatus,
@@ -378,13 +381,18 @@ export function registerLibraryRoutes(app: Hono, deps: LibraryRouteDeps): void {
     if (evidence.kind !== 'local' || !evidence.filePath) {
       return c.json({ state: 'not-checked', reason: 'Checking a web page contacts that site. Open the link to see the current page.' })
     }
+    const unauthorized = () => c.json({ state: 'unauthorized', reason: 'This file is outside the folders KeepIndex may read.' })
+    if (!deps.isAllowedLocalPath(evidence.filePath)) return unauthorized()
+    const canonicalPath = await realpath(evidence.filePath).catch(() => null)
+    if (canonicalPath && !deps.isAllowedLocalPath(canonicalPath)) return unauthorized()
+    // The reader also checks membership in a currently connected resource.
     const state = await deps.readLocalExcerpt({
-      filePath: evidence.filePath,
+      filePath: canonicalPath ?? evidence.filePath,
       startLine: evidence.startLine,
       endLine: evidence.endLine,
       savedText: evidence.excerpt,
       contentHash: evidence.contentHash,
-    })
+    }).catch((): LocalExcerptState => ({ state: 'unavailable', reason: 'The current file could not be read.' }))
     return c.json(state)
   })
 
@@ -452,6 +460,7 @@ export function registerLibraryRoutes(app: Hono, deps: LibraryRouteDeps): void {
       notes: query('notes') !== 'false',
       trail: query('trail') !== 'false',
       localPaths: query('localPaths') !== 'false',
+      runtime: query('runtime') !== 'false',
     },
   })
 
@@ -461,6 +470,13 @@ export function registerLibraryRoutes(app: Hono, deps: LibraryRouteDeps): void {
     const options = exportOptions((name) => c.req.query(name))
     const format = c.req.query('format') === 'markdown' ? 'markdown' : 'json'
     return handle(() => library.exportItems(options), ({ items, collections }) => {
+      // Imported ledgers are untrusted, including nested diagnostic details.
+      const sanitized = redactDiagnostics({ items, collections }) as { items: typeof items; collections: typeof collections }
+      items = sanitized.items.map((item) => ({
+        ...item,
+        runtime: options.include.runtime && options.include.trail ? item.runtime : {},
+      }))
+      collections = sanitized.collections
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
       if (format === 'markdown') {
         return new Response(renderLibraryMarkdown(items, options.include), {
@@ -492,9 +508,12 @@ export function registerLibraryRoutes(app: Hono, deps: LibraryRouteDeps): void {
   })
 
   app.post('/api/library/import-legacy', async (c) => {
-    const body = await c.req.json().catch(() => ({})) as Record<string, unknown>
-    const items = Array.isArray(body.items) ? body.items : []
-    return handle(() => library.importLegacy(items, body.origin === 'legacy-server' ? 'legacy-server' : 'legacy-browser'), (result) => c.json(result), true)
+    const body = await c.req.json().catch(() => null) as Record<string, unknown> | null
+    return handle(() => {
+      validateLibraryImport(body)
+      if (!body || !Array.isArray(body.items)) throw new LibraryValidationError('Import items must be an array')
+      return library.importLegacy(body.items, body.origin === 'legacy-server' ? 'legacy-server' : 'legacy-browser')
+    }, (result) => c.json(result), true)
   })
 
   app.post('/api/library/reindex', (c) => handle(() => library.rebuildIndex(), (items) => c.json({ reindexed: items })))

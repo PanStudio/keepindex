@@ -1,0 +1,1 @@
+{"t":"2026-09-11T22:05:38.002Z","step":"step 0: index the synthetic Orchard Gateway journey folder","status":"failed","durationMs":120,"error":"Error: POST http://localhost:5173/api/knowledge/index -> 400: {\"error\":\"Invalid vault path. Use a directory under /home/... or /mnt/... in WSL.\"}"}

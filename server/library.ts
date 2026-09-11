@@ -69,6 +69,47 @@ export class LibraryValidationError extends Error {
   }
 }
 
+/** Validate the entire untrusted tree before any import writes take place. */
+export function validateLibraryImport(payload: unknown): void {
+  let nodes = 0
+  let bytes = 0
+  const recordArrays = new Set(['items', 'collections', 'evidence', 'sources', 'localSources', 'omissions', 'phases'])
+  const recordFields = new Set(['body', 'ledger', 'runtime', 'scope', 'components'])
+  const stringCaps: Record<string, number> = {
+    id: 160, title: 500, name: 100, filePath: 4000, url: 3000, canonicalUrl: 3000,
+    note: 20_000, question: 2000, query: 2000, resourceLabel: 100, description: 500,
+  }
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+  const visit = (value: unknown, depth: number, field: string): void => {
+    if (++nodes > 100_000 || depth > 32) throw new LibraryValidationError('Import is too complex (maximum depth 32)')
+    bytes += 8
+    if (typeof value === 'string') {
+      if (value.length > (Object.hasOwn(stringCaps, field) ? stringCaps[field] : 300_000)) {
+        throw new LibraryValidationError('Import string exceeds its length limit')
+      }
+      bytes += Buffer.byteLength(value)
+    } else if (Array.isArray(value)) {
+      if (value.length > 5000) throw new LibraryValidationError('Import accepts at most 5,000 entries per list')
+      for (const item of value) {
+        if (recordArrays.has(field) && !isRecord(item)) throw new LibraryValidationError('Import entries must be objects')
+        visit(item, depth + 1, '')
+      }
+    } else if (isRecord(value)) {
+      for (const [key, entry] of Object.entries(value)) {
+        if (['__proto__', 'constructor', 'prototype'].includes(key)) throw new LibraryValidationError('Unsafe import property')
+        if (key.length > 200) throw new LibraryValidationError('Import property name is too long')
+        bytes += Buffer.byteLength(key)
+        if (recordArrays.has(key) && entry != null && !Array.isArray(entry)) throw new LibraryValidationError('Import lists must be arrays')
+        if (recordFields.has(key) && entry != null && !isRecord(entry)) throw new LibraryValidationError('Import metadata must be an object')
+        visit(entry, depth + 1, key)
+      }
+    }
+    if (bytes > 3_000_000) throw new LibraryValidationError('Import exceeds the 3 MB safety limit')
+  }
+  visit(payload, 0, Array.isArray(payload) ? 'items' : '')
+}
+
 function sha1(value: string): string {
   return createHash('sha1').update(value).digest('hex')
 }
@@ -1620,11 +1661,13 @@ export function createLibraryService(options: { getDb: () => Promise<SqliteDatab
 
   /** Browser-persisted v1 saves, uploaded once by the client. Idempotent. */
   async function importLegacy(items: unknown[], origin: 'legacy-server' | 'legacy-browser' = 'legacy-browser'): Promise<{ imported: number; duplicate: number; variant: number; invalid: number; ids: string[] }> {
+    if (!Array.isArray(items)) throw new LibraryValidationError('Import items must be an array')
+    validateLibraryImport(items)
     const handle = await db()
     const outcomes = { imported: 0, duplicate: 0, variant: 0, invalid: 0 }
     const ids: string[] = []
     inTransaction(handle, () => {
-      for (const item of items.slice(0, 2000)) {
+      for (const item of items) {
         if (!item || typeof item !== 'object') {
           outcomes.invalid += 1
           continue
@@ -1716,10 +1759,21 @@ export function createLibraryService(options: { getDb: () => Promise<SqliteDatab
    * an item whose id exists with different content becomes a new variant.
    */
   async function importExport(payload: unknown): Promise<{ imported: number; skipped: number; variants: number; collections: number }> {
+    validateLibraryImport(payload)
     if (!payload || typeof payload !== 'object') throw new LibraryValidationError('Not a KeepIndex library export')
     const record = payload as { schema?: unknown; version?: unknown; items?: unknown; collections?: unknown }
     if (record.schema !== 'keepindex-library' || record.version !== 1 || !Array.isArray(record.items)) {
       throw new LibraryValidationError('Not a supported KeepIndex library export (expected keepindex-library version 1)')
+    }
+    if (Array.isArray(record.collections) && record.collections.length > 500) throw new LibraryValidationError('Import accepts at most 500 collections')
+    for (const raw of record.items) {
+      const item = raw as Record<string, unknown>
+      const body = item.body as Record<string, unknown> | undefined
+      if (typeof item.id !== 'string' || !item.id.trim() || typeof item.title !== 'string'
+        || !body || typeof body.markdown !== 'string'
+        || !['answer', 'research', 'search', 'passage', 'source', 'sources', 'note'].includes(String(item.kind))) {
+        throw new LibraryValidationError('Invalid library item')
+      }
     }
     const handle = await db()
     const rawItems = record.items as unknown[]

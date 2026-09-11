@@ -68,6 +68,9 @@ const SECRET_KEY_PATTERN = /key|token|secret|authorization/i
 function sanitizeUrlString(raw: string): string {
   try {
     const url = new URL(raw)
+    const hasCredentials = Boolean(url.username || url.password)
+    url.username = ''
+    url.password = ''
     if (url.search) {
       const toDelete: string[] = []
       for (const [key] of url.searchParams.entries()) {
@@ -82,7 +85,7 @@ function sanitizeUrlString(raw: string): string {
         return url.toString()
       }
     }
-    return raw
+    return hasCredentials ? url.toString() : raw
   } catch {
     if (raw.includes('?') && (raw.startsWith('/') || raw.startsWith('?'))) {
       try {
@@ -117,7 +120,11 @@ export function redactDiagnostics(value: unknown, seen = new WeakSet<object>()):
   }
 
   if (typeof value === 'string') {
+    // Errors and trace details may embed headers or URLs in ordinary prose.
     return sanitizeUrlString(value)
+      .replace(/\b(?:Authorization|Proxy-Authorization)\s*:\s*[^\r\n]+/gi, 'Authorization: [REDACTED]')
+      .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
+      .replace(/https?:\/\/[^\s<>"']+/gi, (url) => sanitizeUrlString(url))
   }
 
   if (typeof value !== 'object') {
@@ -135,7 +142,7 @@ export function redactDiagnostics(value: unknown, seen = new WeakSet<object>()):
 
   const result: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value)) {
-    if (SECRET_KEY_PATTERN.test(k)) {
+    if (SECRET_KEY_PATTERN.test(k) || ['__proto__', 'constructor', 'prototype'].includes(k)) {
       continue
     }
     result[k] = redactDiagnostics(v, seen)

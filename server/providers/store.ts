@@ -7,13 +7,14 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
   readKeepIndexEnvironment,
   type Environment,
 } from '../environment'
 import type { ProviderConfig, UsageEstimate } from './contract'
+import { requireLocalSearchEndpoint } from '../local-service-policy'
 
 export type ProviderUsageSnapshot = {
   day: string
@@ -87,6 +88,8 @@ export function saveProviderStore(store: ProviderStoreData, filePath?: string): 
   const targetPath = filePath ?? searchProvidersPath()
   const parentDir = dirname(targetPath)
   mkdirSync(parentDir, { recursive: true, mode: 0o700 })
+  // mkdir's mode does not tighten permissions on an existing directory.
+  chmodSync(parentDir, 0o700)
 
   const temporary = `${targetPath}.${randomUUID()}.tmp`
   const serialized = JSON.stringify(store, null, 2) + '\n'
@@ -100,6 +103,32 @@ export function updateProviderConfig(
   filePath?: string,
   baseStore?: ProviderStoreData
 ): ProviderStoreData {
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+  const unsafeName = (key: string) => ['__proto__', 'prototype', 'constructor'].includes(key)
+  if (unsafeName(id) || !isRecord(patch)) throw new Error('Invalid provider configuration')
+  if (patch.secrets !== undefined) {
+    if (!isRecord(patch.secrets)) throw new Error('Invalid provider secrets')
+    for (const [key, value] of Object.entries(patch.secrets)) {
+      if (unsafeName(key) || key.length > 100 || (value !== undefined && (typeof value !== 'string' || value.length > 16_384))) {
+        throw new Error('Invalid provider secret field')
+      }
+    }
+  }
+  if (patch.settings !== undefined) {
+    if (!isRecord(patch.settings)) throw new Error('Invalid provider settings')
+    for (const [key, value] of Object.entries(patch.settings)) {
+      if (unsafeName(key) || /key|token|secret|authorization/i.test(key) || key.length > 100
+        || !['string', 'number', 'boolean'].includes(typeof value)
+        || (typeof value === 'string' && value.length > 4000)) {
+        throw new Error('Invalid provider setting; credentials belong in secrets')
+      }
+    }
+    if (id === 'searxng' && patch.settings.url !== undefined) {
+      if (typeof patch.settings.url !== 'string') throw new Error('Invalid SearXNG URL')
+      patch = { ...patch, settings: { ...patch.settings, url: requireLocalSearchEndpoint(patch.settings.url) } }
+    }
+  }
   const store = baseStore ?? loadProviderStore(filePath)
   const existing = store.providers[id] ?? {
     enabled: true,
