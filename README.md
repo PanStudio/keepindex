@@ -10,6 +10,37 @@ KeepIndex brings your selected folders, Obsidian vaults, documents, and opt-in b
 
 [keepindex.ing](https://keepindex.ing) is the product website and installation guide. It does not host your search workspace. There is no KeepIndex account, hosted index, cloud AI fallback, device pairing, or cross-device synchronization. Federation is deferred.
 
+## The product loop
+
+KeepIndex operates through a five-stage loop:
+
+1. **Search**: query your local folders, Obsidian vaults, browser history, or public web sources from one search bar.
+2. **Inspect evidence**: examine the exact passages, line coordinates, and URLs cited in the generated answer.
+3. **Keep what matters**: save the complete answer, a highlighted passage, source cards, or local pointers with explicit component control.
+4. **Organize**: assign saved items to flat collections, apply tags, and link related items in the Collections workspace.
+5. **Retrieve later**: recall your saved findings during future searches, citing prior knowledge with `[S n]` markers and collection-scoped retrieval.
+
+## Collections
+
+Collections provide a structured, local repository for retaining answers, research reports, source cards, and manual notes. When saving an answer, an explicit policy defines what components to store: full prose or selections, citation graphs, supporting excerpts, source URLs, or local file pointers without copying document text. Stored items belong to one or more flat collections, carry user notes and tags, and track evidence provenance. During future queries, the recall engine searches this saved knowledge, cites past findings with `[S n]` markers, and incorporates verified context into new answers.
+
+## From install to your first reusable saved answer
+
+Follow this walkthrough to configure KeepIndex, index a note, generate an answer, and save it for future recall:
+
+1. **Start the stack**: clone the repository, copy `.env.example` to `.env`, and start the containers:
+   ```bash
+   git clone https://github.com/akougkas/keepindex.git
+   cd keepindex
+   cp .env.example .env
+   docker compose up -d --build
+   ```
+2. **Connect an AI runtime**: open [http://localhost:5173](http://localhost:5173), navigate to **Settings → AI connections**, and select a running local engine such as Lemonade, LM Studio, or Ollama.
+3. **Add a source folder**: create `compose.override.yml` to bind-mount a folder (such as your Obsidian vault) to `/home/keepindex/knowledge:ro`, run `docker compose up -d`, then register that container path under **Knowledge resources** in the UI.
+4. **Run a search**: ask a question relevant to your notes using the **Vault** or **All** target, and inspect the retrieved excerpts and line coordinates cited in the answer.
+5. **Save the answer**: click **Save** (or press `Ctrl+S`), choose a preset such as **Complete response** or **Selected passage**, assign a collection name, and confirm the save.
+6. **Find it again via recall**: in a later query, type a related question with the **Include saved** scope active; the engine recalls your saved item, surfaces its provenance, and cites it as `[S1]`.
+
 ## Start on your computer
 
 Install Docker Desktop or Docker Engine with Compose. For AI answers, connect a local model runtime or explicitly select a remote AI endpoint; Docker does not automatically download a model. See [local inference](docs/LOCAL-INFERENCE.md) for local runtimes and remote gateways.
@@ -44,6 +75,16 @@ excerpts to that endpoint; the original files and local index remain on this com
 The selected endpoint and its scope are shown beside the query box. There is no
 automatic fallback between connections. See [AI connections](docs/LOCAL-INFERENCE.md)
 for URLs, credentials, persistence, and Docker networking.
+
+## Search providers
+
+KeepIndex manages public retrieval through an extensible provider registry:
+
+* **SearXNG (Local)**: the default self-hosted provider. Runs in a local container on port 8888 without API keys or accounts.
+* **Brave Search**: an optional direct adapter for web and news search. Requires a user-supplied API key; marked unverified live in this release because tests ran against conformance suites and synthetic fixtures rather than a live paid subscription.
+* **GitHub Releases**: a keyless lookup of a repository's latest published release through the GitHub API. Operates anonymously up to 60 requests per hour or with a personal access token for higher limits.
+
+See [docs/providers.md](docs/providers.md) for capability definitions, budget enforcement, and registry mechanics.
 
 ## Give it a folder
 
@@ -93,15 +134,22 @@ Firefox uses `places.sqlite`. Separate multiple configured paths with semicolons
 | --- | --- | --- |
 | Selected files and vaults | Extract, chunk, index, and rank locally | This computer's SQLite index and local application |
 | Selected browser history | Import and search URL/title/visit metadata | This computer's SQLite index |
+| Saved Collections | Recall saved answers, notes, and excerpts | This computer's SQLite database |
 | AI answers and embeddings | Use your selected endpoint | Local runtime by default; remote endpoints receive prompts and retrieved excerpts when selected |
-| Web search | The local SearXNG container queries public engines | Search terms reach external engines; opened/fetched websites see normal requests |
+| Web search | Configured providers query public engines | Search terms reach external engines; opened/fetched websites see normal requests |
 | Exports | You choose to download a backup | The location you choose; the export contains private data |
 
-Choose **Files**, **Vaults**, **Docs**, or **History** to retrieve that local source category without web discovery. **All** and **Web** send search terms to public search engines. Do not put private details into a query that includes the web. Running SearXNG locally does not make external web searches offline or invisible to search engines.
+Choose **Files**, **Vaults**, **Docs**, **History**, or **Saved** to retrieve that local source category without web discovery. **All** and **Web** send search terms to public search engines. Do not put private details into a query that includes the web. Running SearXNG locally does not make external web searches offline or invisible to search engines.
 
 Useful operators: `type:note`, `ext:pdf`, `path:projects`, `tag:research`, `before:2026-01-01`, `"exact phrase"`, and `-excluded`.
 
 Search combines ranked results from available sources. Answer and research modes send a bounded evidence pack to the selected AI endpoint. Citation checks validate identifiers, coverage, and lexical support during repair; they cannot prove every generated claim true. Inspect the cited sources for important decisions.
+
+## Privacy boundary
+
+All local files, Obsidian vaults, SQLite databases, Collections, and search history remain on your computer. Outbound network activity occurs only when public web queries reach configured search providers, or when AI prompts reach your explicitly selected inference endpoint. Local file contents, saved collections, research trail expansions over private context, and operational diagnostics are never transmitted to public search engines or external tracking services.
+
+See [docs/privacy.md](docs/privacy.md) for data classification, retention windows, and deletion semantics.
 
 ## One installation, one device
 
@@ -111,9 +159,9 @@ YOUR COMPUTER
              │ loopback
   KeepIndex UI + API ─── SQLite index, settings, evidence records
         │                         │
-        │                 selected local folders / history
+        │                 selected local folders / history / Collections
         ├── local AI connection (local runtime or selected remote endpoint)
-        └── local SearXNG container ─── public search engines / websites
+        └── search providers (local SearXNG container or optional external APIs)
 ```
 
 A phone opening `keepindex.ing` sees the product site. It does not connect to this computer. An independent installation on another computer has its own sources and index. Remote access, NAS discovery, pairing, and federation are outside this release's supported deployment model. An OS-mounted network share is technically readable like a folder, but indexing it copies extracted content into this computer's index; it does not provide source-resident federation.
@@ -142,10 +190,11 @@ bun run dev
 
 The native CLI supports `bun run keepidx doctor`, `status`, `status --json`, `open`, and `start --detach`. It checks the environment in which it runs; a host CLI cannot inspect Docker's internal database mount or resolve every Docker-only hostname. For the exact running stack, inspect `docker compose ps` and `curl -fsS http://localhost:5173/api/health`.
 
-The [ZBook model comparison](docs/benchmarks/2026-09-11/README.md) records exact
-Hugging Face weights, Lemonade configurations, cited-answer and document-selection
-results, latency measurements, and known failures. It includes a reproducible
-synthetic corpus; its model timings are separate from full-product retrieval.
+### Tested platforms
+
+WSL2 Docker on an HP ZBook workstation (24 CPU cores, 31 GiB RAM, Bun 1.3.10) was the only environment exercised in the v1.2 benchmark evaluation suite. Other platforms have not been verified in this release.
+
+The [v1.2 benchmark report](docs/benchmarks/2026-09-11-v1.2/README.md) details memory reduction, FTS5 query latency, and indexing performance. The earlier [ZBook model comparison](docs/benchmarks/2026-09-11/README.md) records Hugging Face weights, Lemonade configurations, and model latency measurements.
 
 ```bash
 bun run test
@@ -162,5 +211,17 @@ curl -N http://localhost:5173/api/ask \
 ```
 
 Settings contains local state export, restore, and reset controls. Exports can contain private content. Original source files are never removed by a KeepIndex reset. The separate [website deployment guide](website/keepindexing/deploy/README.md) covers static product hosting only.
+
+## Documentation index
+
+* [Collections User Guide](docs/COLLECTIONS.md): saving presets, component policies, workspace views, tags, evidence ledger, and recall.
+* [Architecture and System Design](docs/ARCHITECTURE.md): data flow, local FTS5 indexing, library storage model, and decision records.
+* [Upgrade and Recovery Guide](docs/UPGRADE.md): schema migrations, pre-migration backups, rollback, and verification steps.
+* [Release Notes v1.2](docs/RELEASE-NOTES-1.2.md): summary of changes, benchmark measurements, and known limitations.
+* [Search Providers Guide](docs/providers.md): provider contract, capabilities, budgets, SearXNG, Brave, and GitHub adapters.
+* [Privacy and Retention Policy](docs/privacy.md): egress boundaries, record classes, and automatic retention scheduling.
+* [Local Inference Guide](docs/LOCAL-INFERENCE.md): configuring local runtimes and remote gateways.
+* [Portability and Boundary Brief](docs/PORTABILITY-BRIEF.md): single-computer architecture and deployment invariants.
+* [Roadmap](docs/ROADMAP.md): delivered hardening items and future engineering milestones.
 
 Licensed under Apache-2.0. See [LICENSE](LICENSE).

@@ -1727,8 +1727,8 @@ export function createLibraryService(options: { getDb: () => Promise<SqliteDatab
     let skipped = 0
     let variants = 0
     let collectionsCreated = 0
+    const collectionIdMap = new Map<string, string>()
     inTransaction(handle, () => {
-      const collectionIdMap = new Map<string, string>()
       for (const raw of Array.isArray(record.collections) ? record.collections.slice(0, 500) : []) {
         if (!raw || typeof raw !== 'object') continue
         const collection = raw as { id?: unknown; name?: unknown; description?: unknown; color?: unknown }
@@ -1739,103 +1739,114 @@ export function createLibraryService(options: { getDb: () => Promise<SqliteDatab
         if (!before) collectionsCreated += 1
         if (typeof collection.id === 'string') collectionIdMap.set(collection.id, created.id)
       }
-      for (const raw of rawItems.slice(0, 5000)) {
-        if (!raw || typeof raw !== 'object') continue
-        const item = raw as LibraryItemDetail
-        if (typeof item.id !== 'string' || typeof item.title !== 'string' || !item.body) continue
-        const evidence = Array.isArray(item.evidence) ? item.evidence : []
-        const fingerprint = sha1(`${item.kind}\n${item.question}\n${item.body.markdown}\n${evidence.map((entry) => `${entry.kind}:${entry.url ?? entry.filePath}:${entry.excerpt ?? '-'}`).sort().join('|')}`)
-        const existing = prepare(handle, 'SELECT ledger_json FROM library_items WHERE id = ?').get(item.id) as Row | undefined
-        let id = item.id
-        if (existing) {
-          if (parseJson<Record<string, unknown>>(existing.ledger_json, {}).importFingerprint === fingerprint || existing != null && sameExportFingerprint(handle, item.id, fingerprint)) {
-            skipped += 1
-            continue
+    })
+
+    const BATCH_SIZE = 10
+    const itemsToProcess = rawItems.slice(0, 5000)
+    for (let i = 0; i < itemsToProcess.length; i += BATCH_SIZE) {
+      if (i > 0) {
+        await new Promise((r) => setTimeout(r, 0))
+      }
+      const batch = itemsToProcess.slice(i, i + BATCH_SIZE)
+      inTransaction(handle, () => {
+        for (const raw of batch) {
+          if (!raw || typeof raw !== 'object') continue
+          const item = raw as LibraryItemDetail
+          if (typeof item.id !== 'string' || typeof item.title !== 'string' || !item.body) continue
+          const evidence = Array.isArray(item.evidence) ? item.evidence : []
+          const fingerprint = sha1(`${item.kind}\n${item.question}\n${item.body.markdown}\n${evidence.map((entry) => `${entry.kind}:${entry.url ?? entry.filePath}:${entry.excerpt ?? '-'}`).sort().join('|')}`)
+          const existing = prepare(handle, 'SELECT ledger_json FROM library_items WHERE id = ?').get(item.id) as Row | undefined
+          let id = item.id
+          if (existing) {
+            if (parseJson<Record<string, unknown>>(existing.ledger_json, {}).importFingerprint === fingerprint || existing != null && sameExportFingerprint(handle, item.id, fingerprint)) {
+              skipped += 1
+              continue
+            }
+            id = `${item.id}~import-${fingerprint.slice(0, 8)}`
+            if (prepare(handle, 'SELECT 1 AS present FROM library_items WHERE id = ?').get(id)) {
+              skipped += 1
+              continue
+            }
+            variants += 1
           }
-          id = `${item.id}~import-${fingerprint.slice(0, 8)}`
-          if (prepare(handle, 'SELECT 1 AS present FROM library_items WHERE id = ?').get(id)) {
-            skipped += 1
-            continue
+          const capture: SaveCapture = {
+            question: text(item.question, 2000),
+            mode: item.mode === 'research' || item.mode === 'search' || item.mode === 'chat' ? item.mode : 'ai',
+            answerMarkdown: text(item.body.markdown, 300_000),
+            sources: {
+              web: evidence.filter((entry) => entry.kind !== 'local' && entry.url).map((entry) => ({
+                title: entry.title, url: entry.url!, snippet: entry.excerpt ?? '', publishedDate: entry.publishedDate ?? undefined,
+                engines: entry.engines, sourceType: entry.kind === 'history' ? 'history' as const : 'web' as const,
+                evidenceKind: entry.excerptKind === 'fetched' ? 'fetched' as const : 'snippet' as const,
+                retrievedAt: entry.retrievedAt ?? undefined,
+              })),
+              local: evidence.filter((entry) => entry.kind === 'local' && entry.filePath).map((entry) => ({
+                filePath: entry.filePath!, fileName: entry.title, content: entry.excerpt ?? '', startLine: entry.startLine ?? undefined,
+                endLine: entry.endLine ?? undefined, resourceLabel: entry.resourceLabel ?? undefined, indexedAt: entry.indexedAt ?? undefined,
+                modifiedAt: entry.sourceModifiedAt ?? undefined,
+              })),
+            },
+            trail: (item.ledger?.trail as SaveCapture['trail']) ?? undefined,
+            runtime: item.runtime as SaveCapture['runtime'],
+            scope: item.scope as SaveCapture['scope'],
+            capturedAt: Number(item.capturedAt) || now(),
           }
-          variants += 1
-        }
-        const capture: SaveCapture = {
-          question: text(item.question, 2000),
-          mode: item.mode === 'research' || item.mode === 'search' || item.mode === 'chat' ? item.mode : 'ai',
-          answerMarkdown: text(item.body.markdown, 300_000),
-          sources: {
-            web: evidence.filter((entry) => entry.kind !== 'local' && entry.url).map((entry) => ({
-              title: entry.title, url: entry.url!, snippet: entry.excerpt ?? '', publishedDate: entry.publishedDate ?? undefined,
-              engines: entry.engines, sourceType: entry.kind === 'history' ? 'history' as const : 'web' as const,
-              evidenceKind: entry.excerptKind === 'fetched' ? 'fetched' as const : 'snippet' as const,
-              retrievedAt: entry.retrievedAt ?? undefined,
-            })),
-            local: evidence.filter((entry) => entry.kind === 'local' && entry.filePath).map((entry) => ({
-              filePath: entry.filePath!, fileName: entry.title, content: entry.excerpt ?? '', startLine: entry.startLine ?? undefined,
-              endLine: entry.endLine ?? undefined, resourceLabel: entry.resourceLabel ?? undefined, indexedAt: entry.indexedAt ?? undefined,
-              modifiedAt: entry.sourceModifiedAt ?? undefined,
-            })),
-          },
-          trail: (item.ledger?.trail as SaveCapture['trail']) ?? undefined,
-          runtime: item.runtime as SaveCapture['runtime'],
-          scope: item.scope as SaveCapture['scope'],
-          capturedAt: Number(item.capturedAt) || now(),
-        }
-        // Relabel exported evidence to the capture's label scheme so the
-        // exported body's citations resolve to the same observations.
-        const webLabels = new Map<string, string>()
-        const localLabels = new Map<string, string>()
-        evidence.filter((entry) => entry.kind !== 'local' && entry.url).forEach((entry, index) => { if (entry.label) webLabels.set(entry.label, String(index + 1)) })
-        evidence.filter((entry) => entry.kind === 'local' && entry.filePath).forEach((entry, index) => { if (entry.label) localLabels.set(entry.label, `L${index + 1}`) })
-        const relabel = (label: string) => webLabels.get(label) ?? localLabels.get(label) ?? null
-        capture.answerMarkdown = mapCitations(capture.answerMarkdown ?? '', relabel)
-        const plan = planSave(capture, 'custom', {
-          answer: capture.answerMarkdown ? 'full' : 'none',
-          citations: item.body.citationStyle === 'retained',
-          excerpts: 'all',
-          links: true,
-          localPointers: true,
-          trail: Boolean(capture.trail),
-          runtime: Boolean(item.runtime && Object.keys(item.runtime).length > 0),
-          snapshots: false,
-        }, item.kind)
-        plan.answerStatus = item.answerStatus ?? 'unverified'
-        plan.omissions = Array.isArray(item.omissions) ? item.omissions : plan.omissions
-        for (const planned of plan.evidence) {
-          const source = evidence.find((entry) => (entry.url && entry.url === planned.url) || (entry.filePath && entry.filePath === planned.filePath && (entry.startLine ?? undefined) === planned.startLine))
-          if (source) {
-            planned.retainExcerpt = source.retainExcerpt && Boolean(source.excerpt)
-            planned.role = source.role
-            if (!planned.retainExcerpt) {
-              planned.excerpt = undefined
-              planned.excerptKind = 'none'
+          // Relabel exported evidence to the capture's label scheme so the
+          // exported body's citations resolve to the same observations.
+          const webLabels = new Map<string, string>()
+          const localLabels = new Map<string, string>()
+          evidence.filter((entry) => entry.kind !== 'local' && entry.url).forEach((entry, index) => { if (entry.label) webLabels.set(entry.label, String(index + 1)) })
+          evidence.filter((entry) => entry.kind === 'local' && entry.filePath).forEach((entry, index) => { if (entry.label) localLabels.set(entry.label, `L${index + 1}`) })
+          const relabel = (label: string) => webLabels.get(label) ?? localLabels.get(label) ?? null
+          capture.answerMarkdown = mapCitations(capture.answerMarkdown ?? '', relabel)
+          const plan = planSave(capture, 'custom', {
+            answer: capture.answerMarkdown ? 'full' : 'none',
+            citations: item.body.citationStyle === 'retained',
+            excerpts: 'all',
+            links: true,
+            localPointers: true,
+            trail: Boolean(capture.trail),
+            runtime: Boolean(item.runtime && Object.keys(item.runtime).length > 0),
+            snapshots: false,
+          }, item.kind)
+          plan.answerStatus = item.answerStatus ?? 'unverified'
+          plan.omissions = Array.isArray(item.omissions) ? item.omissions : plan.omissions
+          for (const planned of plan.evidence) {
+            const source = evidence.find((entry) => (entry.url && entry.url === planned.url) || (entry.filePath && entry.filePath === planned.filePath && (entry.startLine ?? undefined) === planned.startLine))
+            if (source) {
+              planned.retainExcerpt = source.retainExcerpt && Boolean(source.excerpt)
+              planned.role = source.role
+              if (!planned.retainExcerpt) {
+                planned.excerpt = undefined
+                planned.excerptKind = 'none'
+              }
             }
           }
+          insertPlannedItem(handle, {
+            id,
+            kind: item.kind,
+            plan,
+            capture,
+            preset: item.preset ?? 'import',
+            components: item.components ?? {},
+            title: text(item.title, 300) || 'Imported item',
+            note: text(item.note, 20_000),
+            tags: normalizeTags(item.tags),
+            pinned: item.pinned === true,
+            origin: 'import',
+            clientRequestId: null,
+            capturedAt: Number(item.capturedAt) || now(),
+            createdAt: Number(item.createdAt) || now(),
+            status: item.status === 'archived' ? 'archived' : 'active',
+            ledgerExtra: { ...(item.ledger ?? {}), importFingerprint: fingerprint },
+          })
+          const memberships = (item.collections ?? []).map((collection) => collectionIdMap.get(collection.id)).filter((value): value is string => Boolean(value))
+          addMemberships(handle, id, memberships)
+          reindexItem(handle, id)
+          imported += 1
         }
-        insertPlannedItem(handle, {
-          id,
-          kind: item.kind,
-          plan,
-          capture,
-          preset: item.preset ?? 'import',
-          components: item.components ?? {},
-          title: text(item.title, 300) || 'Imported item',
-          note: text(item.note, 20_000),
-          tags: normalizeTags(item.tags),
-          pinned: item.pinned === true,
-          origin: 'import',
-          clientRequestId: null,
-          capturedAt: Number(item.capturedAt) || now(),
-          createdAt: Number(item.createdAt) || now(),
-          status: item.status === 'archived' ? 'archived' : 'active',
-          ledgerExtra: { ...(item.ledger ?? {}), importFingerprint: fingerprint },
-        })
-        const memberships = (item.collections ?? []).map((collection) => collectionIdMap.get(collection.id)).filter((value): value is string => Boolean(value))
-        addMemberships(handle, id, memberships)
-        reindexItem(handle, id)
-        imported += 1
-      }
-    })
+      })
+    }
     return { imported, skipped, variants, collections: collectionsCreated }
   }
 

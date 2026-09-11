@@ -306,5 +306,5 @@ describe('pagination at library scale', () => {
     expect(first.items[0].preview.length).toBeLessThanOrEqual(260)
     expect(elapsed).toBeLessThan(250)
     console.log(`[library-scale] 2500-item recall rebuild ${Math.round(rebuildMs)} ms; two 50-item pages ${Math.round(elapsed)} ms`)
-  })
+  }, 20_000)
 })

@@ -1,5 +1,20 @@
 # KeepIndex roadmap — verified remaining work
 
+## Delivered in v1.2.0
+
+The following major milestones and architectural enhancements have been delivered and validated on the `release/v1.2` release line:
+
+* **Collections v2 Subsystem**: Authoritative relational SQLite storage (`library_items`, `library_item_versions`, `library_evidence`, `library_collections`, `library_memberships`, `library_tags`, `library_links`, `library_views`), eight save components, seven presets, evidence ledger with compare-to-current-file, recall search with `[S n]` citations, workspace UI, export/import, and automatic v1.1 data migration.
+* **Persistent SQLite FTS5 Local Index (KIX-16, KIX-28 partial)**: Replaced in-memory chunk storage with SQLite FTS5 candidate filtering (`knowledge_chunks`, `knowledge_fts`), reducing peak indexing resident memory from 6,106 MiB to 135 MiB.
+* **Incremental Manifest Crawling (KIX-28 partial)**: Implemented `knowledge_files` manifest to track file sizes, timestamps, and content hashes, reducing full index refresh duration from 42.4 s to 2.2 s.
+* **Search Provider Registry**: Implemented `SearchProviderRegistry` with typed contracts (`SearchProvider`), typed failure kinds, circuit breaking (60s after 3 failures), 10-minute LRU caching, per-provider daily and monthly budget caps, direct Brave Search adapter, and keyless GitHub Releases adapter.
+* **Data Retention and Privacy Manager**: Implemented four explicit record classes (`saved`, `history`, `diagnostics`, `preferences`), automated hourly retention scheduler, and diagnostic secret stripping.
+* **Automated Pre-Migration Backups**: Implemented mode 0600 JSON backup under `<db dir>/backups/` created automatically before database schema migrations.
+* **KIX-18: Live Evaluation Pass**: Executed the live correctness corpus benchmark suite (`test:corpus`) against local models, documenting grounding failure characteristics and benchmark harness timing behavior.
+
+## Delivered in v1.1.0
+
+The following verified hardening milestones have been delivered, tested, and validated on the `dev/v1.1.0` release line:
 ## Product direction — September 2026
 
 The current scope is a complete single-computer installation: selected local files,

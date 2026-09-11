@@ -21,19 +21,19 @@ The existing `blade-tunnel` ID is **246390fe-64ff-4cee-89db-4754247c03c6**. It i
 Before the final catch-all ingress rule in `/etc/cloudflared/config.yml`, add:
 
 ```yaml
-  - hostname: keepindex.ing
-    service: http://localhost:80
-  - hostname: www.keepindex.ing
-    service: http://localhost:80
+- hostname: keepindex.ing
+  service: http://localhost:80
+- hostname: www.keepindex.ing
+  service: http://localhost:80
 ```
 
 Preserve all existing workbench routes. Validate with `sudo cloudflared tunnel ingress validate`, then restart only `cloudflared`. Add the site to `/usr/local/sbin/blade-webhosting-up` with `compose_up "$WEBHOST_ROOT/keepindex-site"`. The old KeepIndex application entry must remain removed.
 
 In Cloudflare, select the **keepindex.ing** zone → **DNS → Records**:
 
-| Type | Name | Target | Proxy | TTL |
-| --- | --- | --- | --- | --- |
-| CNAME | `@` | `246390fe-64ff-4cee-89db-4754247c03c6.cfargotunnel.com` | Proxied (orange cloud) | Auto |
+| Type  | Name  | Target                                                  | Proxy                  | TTL  |
+| ----- | ----- | ------------------------------------------------------- | ---------------------- | ---- |
+| CNAME | `@`   | `246390fe-64ff-4cee-89db-4754247c03c6.cfargotunnel.com` | Proxied (orange cloud) | Auto |
 | CNAME | `www` | `246390fe-64ff-4cee-89db-4754247c03c6.cfargotunnel.com` | Proxied (orange cloud) | Auto |
 
 Replace conflicting records for those exact names if present. Cloudflare flattens the apex CNAME automatically. Do not enter Blade's LAN or Tailscale IP: Cloudflare reaches it through the existing outbound tunnel. The zone already delegates to `magali.ns.cloudflare.com` and `owen.ns.cloudflare.com`; no registrar nameserver change is needed while that delegation remains correct.
