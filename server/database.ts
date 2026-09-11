@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { readKeepIndexEnvironment, type Environment } from './environment'
 import { canonicalizeUrl, tokenizeQuery } from './retrieval'
+import { redactDiagnostics } from './retention'
 
 export type KnowledgeChunkMetadata = {
   extension?: string
@@ -1177,6 +1178,13 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
       db.exec(`PRAGMA wal_autocheckpoint = ${walAutoCheckpointPages};`)
       db.exec(`PRAGMA journal_size_limit = ${journalSizeLimitBytes};`)
       applyMigrations(db, path, now)
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `)
 
       const startupAt = now()
       prepare(
@@ -1633,7 +1641,7 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
       JSON.stringify(sourcePack),
       JSON.stringify(citationIds),
       grounding == null ? null : JSON.stringify(grounding),
-      JSON.stringify(input.executionTrace ?? existing.executionTrace),
+      JSON.stringify(redactDiagnostics(input.executionTrace ?? existing.executionTrace)),
       metrics.promptTokens ?? null,
       metrics.outputTokens ?? null,
       metrics.totalTokens ?? null,
@@ -1646,7 +1654,7 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
       input.candidateSourceCount === undefined
         ? existing.candidateSourceCount
         : input.candidateSourceCount,
-      retrievalDiagnostics == null ? null : JSON.stringify(retrievalDiagnostics),
+      retrievalDiagnostics == null ? null : JSON.stringify(redactDiagnostics(retrievalDiagnostics)),
       input.degraded === undefined ? (existing.degraded ? 1 : 0) : input.degraded ? 1 : 0,
       input.outcome,
       input.error === undefined ? existing.error : input.error,
@@ -1863,7 +1871,7 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
       Math.max(0, Math.trunc(event.latencyMs)),
       event.success ? 1 : 0,
       event.error ?? null,
-      event.metadata ? JSON.stringify(event.metadata) : null,
+      event.metadata ? JSON.stringify(redactDiagnostics(event.metadata)) : null,
       now()
     )
   }

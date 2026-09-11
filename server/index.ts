@@ -4,6 +4,12 @@ import { InferenceModelLoadError, readModelLoadFailure } from './inference-failu
 import { modelGenerationPolicy } from './generation-policy'
 import { AiConnections, describeAiConnection, aiConnectionsPath, defaultAiConnections, type ConnectionModel, type AiConnectionConfig } from './ai-connections'
 import { permitsLocalApiRequest, requireLocalSearchEndpoint } from './local-service-policy'
+import { SearxngSearchProvider } from './providers/searxng'
+import { BraveSearchProvider } from './providers/brave'
+import { GitHubReleasesProvider } from './providers/github-releases'
+import { SearchProviderRegistry, type RegistryContext } from './providers/registry'
+import { loadProviderStore, searchProvidersPath, type ProviderConfigPatch } from './providers/store'
+import type { ProviderFailure, SearchCategory } from './providers/contract'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
@@ -143,7 +149,7 @@ app.use(
   cors({
     origin: (origin, c) => permitsLocalApiRequest(c.req.raw, EXTRA_ALLOWED_ORIGINS) ? origin : undefined,
     allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match'],
-    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     exposeHeaders: ['Content-Type', 'ETag'],
     maxAge: 86_400,
   })
@@ -183,6 +189,33 @@ const SEARXNG_URL = requireLocalSearchEndpoint(process.env.SEARXNG_URL || 'http:
 const WEB_SEARCH_PROVIDER = 'searxng'
 const LOCAL_SEARCH_PROVIDER = 'local-hybrid-bm25'
 const HISTORY_SEARCH_PROVIDER = 'browser-history-fts5'
+
+const SEARCH_MAX_RETRIES = boundedEnvInt(
+  readKeepIndexEnvironment('SEARCH_MAX_RETRIES'),
+  2,
+  0,
+  5
+)
+
+const searchProviderStore = loadProviderStore(searchProvidersPath())
+const searchRegistryContext: RegistryContext = {
+  fetch: (input, init) => globalThis.fetch(input, init),
+  now: () => Date.now(),
+  log: (msg) => console.log(`[search-registry] ${msg}`),
+}
+export const searchRegistry = new SearchProviderRegistry(
+  [
+    new SearxngSearchProvider(),
+    new BraveSearchProvider(),
+    new GitHubReleasesProvider(),
+  ],
+  searchProviderStore,
+  searchRegistryContext,
+  {
+    storePath: searchProvidersPath(),
+    maxRetries: SEARCH_MAX_RETRIES,
+  }
+)
 const TEST_DEFAULT_MODEL = process.env.NODE_ENV === 'test' ? 'test-default-model' : ''
 const TEST_FALLBACK_MODEL = process.env.NODE_ENV === 'test' ? 'test-fallback-model' : ''
 export const DEFAULT_MODEL = process.env.LLM_MODEL?.trim() || TEST_DEFAULT_MODEL
@@ -240,15 +273,6 @@ const LLM_REQUEST_TIMEOUT_MS = 60_000
 const LLM_STREAM_TIMEOUT_MS = 180_000
 const LLM_MAX_RETRIES = 1
 const SEARCH_REQUEST_TIMEOUT_MS = 20_000
-// Evaluation runs need an exact live-request count, which internal retries make
-// unpredictable. The default is unchanged; setting 0 makes one attempt per query.
-const SEARCH_MAX_RETRIES = boundedEnvInt(
-  readKeepIndexEnvironment('SEARCH_MAX_RETRIES'),
-  2,
-  0,
-  5
-)
-const SEARCH_RETRY_BASE_MS = 350
 const LLM_CACHE_TTL_MS = 5 * 60_000
 const LLM_CACHE_MAX_ENTRIES = 300
 const MIN_RELATED_INPUT_CHARS = 80
@@ -3235,7 +3259,7 @@ const FOCUS_TO_CATEGORY: Record<string, string> = Object.fromEntries(
 type SearchFailure = { error: string; status?: number; retryable?: boolean }
 
 type SearchFetchMetadata = {
-  provider: typeof WEB_SEARCH_PROVIDER
+  provider: string
   rawCandidateCount: number
   usableCandidateCount: number
   latencyMs: number
@@ -3243,6 +3267,7 @@ type SearchFetchMetadata = {
   error: string | null
   status: number | null
   engines: SearchEngineHealth | null
+  failureKind?: string | null
 }
 
 /**
@@ -3270,6 +3295,7 @@ function getSearchFetchMetadata(outcome: SearchResult[] | SearchFailure): Search
     error: Array.isArray(outcome) ? null : outcome.error,
     status: Array.isArray(outcome) ? null : outcome.status ?? null,
     engines: null,
+    failureKind: null,
   }
 }
 
@@ -3351,194 +3377,102 @@ async function fetchSearchResults(
   const startedAt = Date.now()
   const definition = FOCUS_DEFINITIONS[focus] ?? FOCUS_DEFINITIONS.all
   const cat = definition.category
-  // A site-scoped focus rewrites the query rather than the category, so it
-  // works on whichever general engines are currently answering.
   const scopedQuery = definition.siteFilter ? `${q} ${definition.siteFilter}` : q
-  const url = cat
-    ? `${SEARXNG_URL}/search?q=${encodeURIComponent(scopedQuery)}&categories=${cat}&format=json`
-    : `${SEARXNG_URL}/search?q=${encodeURIComponent(scopedQuery)}&format=json`
-  let lastStatus: number | undefined
 
-  for (let attempt = 0; attempt <= SEARCH_MAX_RETRIES; attempt++) {
-    if (signal.aborted) {
-      return withSearchFetchMetadata(
-        { error: 'request aborted' },
-        {
-          provider: WEB_SEARCH_PROVIDER,
-          rawCandidateCount: 0,
-          usableCandidateCount: 0,
-          latencyMs: Date.now() - startedAt,
-          attempts: attempt + 1,
-          error: 'request aborted',
-          status: lastStatus ?? null,
-          engines: null,
-        }
-      )
-    }
-    const timed = createTimeoutSignal(signal, SEARCH_REQUEST_TIMEOUT_MS)
-    try {
-      const response = await fetch(url, {
-        signal: timed.signal,
-        headers: { Accept: 'application/json' },
-        redirect: 'error',
-      })
-      lastStatus = response.status
-      if (response.ok) {
-        const data = (await response.json()) as {
-          unresponsive_engines?: unknown
-          results?: Array<{
-            title?: string
-            url?: string
-            content?: string
-            engine?: string
-            engines?: string[]
-            score?: number
-            publishedDate?: string
-            publishedDateISO?: string
-          }>
-        }
-        // Deduplicate on the canonical form so tracking parameters, http/https,
-        // www, and trailing-slash variants of one page do not each consume a slot.
-        const rawItems = data.results ?? []
-        const seen = new Map<string, SearchResult>()
-        for (const item of rawItems) {
-          const resultUrl = typeof item.url === 'string' ? item.url.trim() : ''
-          if (!resultUrl || !isSafeHttpUrl(resultUrl)) continue
-          const engines = Array.from(
-            new Set(
-              [
-                ...(Array.isArray(item.engines) ? item.engines : []),
-                ...(typeof item.engine === 'string' ? [item.engine] : []),
-              ].filter((engine): engine is string => typeof engine === 'string' && engine.length > 0)
-            )
-          ).map((engine) => engine.slice(0, 40))
-          const canonical = canonicalizeUrl(resultUrl)
-          const existing = seen.get(canonical)
-          const publishedDate =
-            typeof item.publishedDate === 'string' && item.publishedDate.trim()
-              ? item.publishedDate.trim()
-              : typeof item.publishedDateISO === 'string' && item.publishedDateISO.trim()
-                ? item.publishedDateISO.trim()
-                : undefined
-          if (existing) {
-            existing.engines = Array.from(new Set([...(existing.engines ?? []), ...engines]))
-            existing.rankingQueries = Array.from(new Set([...(existing.rankingQueries ?? []), q]))
-            const snippet = typeof item.content === 'string' ? item.content.trim() : ''
-            if (snippet.length > (existing.snippet?.length ?? 0)) existing.snippet = snippet
-            // Only one engine may report a date; losing it would zero the
-            // recency signal for exactly the results several engines agreed on.
-            if (!existing.publishedDate && publishedDate) existing.publishedDate = publishedDate
-            const score = typeof item.score === 'number' && Number.isFinite(item.score) ? item.score : 0
-            if (score > (existing.engineScore ?? 0)) existing.engineScore = score
-            continue
-          }
-          seen.set(canonical, {
-            title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : resultUrl,
-            url: resultUrl,
-            snippet: typeof item.content === 'string' ? item.content.trim() : '',
-            rank: seen.size + 1,
-            engines,
-            engineScore: typeof item.score === 'number' && Number.isFinite(item.score) ? item.score : undefined,
-            publishedDate,
-            rankingQueries: [q],
-          })
-        }
-        const health = recordEngineHealth(data.unresponsive_engines, Array.from(seen.values()))
-        const collected = Array.from(seen.values())
-        // Engines that ignore `site:` would otherwise make a scoped focus
-        // silently return off-target results.
-        const usable = definition.hosts
-          ? collected.filter((result) => matchesFocusHosts(result.url, definition.hosts!))
-          : collected
-        const returned = usable.slice(0, count)
-        return withSearchFetchMetadata(returned, {
-          provider: WEB_SEARCH_PROVIDER,
-          rawCandidateCount: rawItems.length,
-          usableCandidateCount: usable.length,
-          latencyMs: Date.now() - startedAt,
-          attempts: attempt + 1,
-          error: null,
-          status: response.status,
-          engines: health,
-        })
-      }
+  const validCategories = new Set(['general', 'it', 'science', 'social', 'videos', 'releases', 'news'])
+  const category: SearchCategory = (cat && validCategories.has(cat)) ? (cat as SearchCategory) : 'general'
 
-      const retryable = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500
-      if (!retryable || attempt >= SEARCH_MAX_RETRIES) {
-        return withSearchFetchMetadata(
-          { error: SEARCH_UNAVAILABLE_MESSAGE, status: response.status, retryable },
-          {
-            provider: WEB_SEARCH_PROVIDER,
-            rawCandidateCount: 0,
-            usableCandidateCount: 0,
-            latencyMs: Date.now() - startedAt,
-            attempts: attempt + 1,
-            error: `SearXNG returned HTTP ${response.status}`,
-            status: response.status,
-            engines: null,
-          }
-        )
+  if (signal.aborted) {
+    return withSearchFetchMetadata(
+      { error: 'request aborted' },
+      {
+        provider: WEB_SEARCH_PROVIDER,
+        rawCandidateCount: 0,
+        usableCandidateCount: 0,
+        latencyMs: Date.now() - startedAt,
+        attempts: 1,
+        error: 'request aborted',
+        status: null,
+        engines: null,
       }
-      const retryAfter = Number.parseFloat(response.headers.get('Retry-After') ?? '')
-      const retryDelay = Number.isFinite(retryAfter)
-        ? Math.min(5000, Math.max(0, retryAfter * 1000))
-        : SEARCH_RETRY_BASE_MS * 2 ** attempt
-      await delayWithSignal(retryDelay, signal)
-    } catch (error) {
-      if (signal.aborted) {
-        return withSearchFetchMetadata(
-          { error: 'request aborted' },
-          {
-            provider: WEB_SEARCH_PROVIDER,
-            rawCandidateCount: 0,
-            usableCandidateCount: 0,
-            latencyMs: Date.now() - startedAt,
-            attempts: attempt + 1,
-            error: 'request aborted',
-            status: lastStatus ?? null,
-            engines: null,
-          }
-        )
-      }
-      if (attempt >= SEARCH_MAX_RETRIES) {
-        const detail = timed.signal.aborted
-          ? 'SearXNG request timed out'
-          : error instanceof Error
-            ? error.message
-            : SEARCH_UNAVAILABLE_MESSAGE
-        return withSearchFetchMetadata(
-          { error: SEARCH_UNAVAILABLE_MESSAGE, status: lastStatus, retryable: true },
-          {
-            provider: WEB_SEARCH_PROVIDER,
-            rawCandidateCount: 0,
-            usableCandidateCount: 0,
-            latencyMs: Date.now() - startedAt,
-            attempts: attempt + 1,
-            error: detail,
-            status: lastStatus ?? null,
-            engines: null,
-          }
-        )
-      }
-      await delayWithSignal(SEARCH_RETRY_BASE_MS * 2 ** attempt, signal)
-    } finally {
-      timed.cleanup()
-    }
+    )
   }
 
-  return withSearchFetchMetadata(
-    { error: SEARCH_UNAVAILABLE_MESSAGE, status: lastStatus, retryable: true },
-    {
-      provider: WEB_SEARCH_PROVIDER,
-      rawCandidateCount: 0,
-      usableCandidateCount: 0,
-      latencyMs: Date.now() - startedAt,
-      attempts: SEARCH_MAX_RETRIES + 1,
-      error: SEARCH_UNAVAILABLE_MESSAGE,
-      status: lastStatus ?? null,
-      engines: null,
-    }
-  )
+  const searchOutcome = await searchRegistry.search({
+    query: scopedQuery,
+    category,
+    count,
+    purpose: 'discovery',
+    signal,
+    deadlineMs: SEARCH_REQUEST_TIMEOUT_MS,
+  })
+
+  const primary = searchOutcome.outcomes[0]
+  const provider = primary?.provider ?? WEB_SEARCH_PROVIDER
+
+  if (!primary || !primary.ok) {
+    const failure = primary as ProviderFailure | undefined
+    const isAborted = failure?.kind === 'aborted' || signal.aborted
+    const errorMessage = isAborted ? 'request aborted' : SEARCH_UNAVAILABLE_MESSAGE
+    const errorDetail = isAborted ? 'request aborted' : failure ? failure.detail : SEARCH_UNAVAILABLE_MESSAGE
+    const status = failure?.status ?? null
+    const retryable = failure?.retryable ?? true
+
+    return withSearchFetchMetadata(
+      {
+        error: errorMessage,
+        status: status ?? undefined,
+        retryable,
+      },
+      {
+        provider,
+        rawCandidateCount: 0,
+        usableCandidateCount: 0,
+        latencyMs: failure?.latencyMs ?? (Date.now() - startedAt),
+        attempts: failure?.attempts ?? 1,
+        error: errorDetail,
+        status,
+        engines: null,
+        failureKind: failure?.kind ?? null,
+      }
+    )
+  }
+
+  const rawItems = searchOutcome.results
+  const mapped: SearchResult[] = rawItems.map((item, idx) => ({
+    title: item.title,
+    url: item.url,
+    snippet: item.snippet,
+    rank: idx + 1,
+    engines: item.engines,
+    engineScore: item.score ?? undefined,
+    publishedDate: item.publishedDate ?? undefined,
+    rankingQueries: [q],
+  }))
+
+  let health: SearchEngineHealth | null = null
+  if (primary.engines) {
+    health = recordEngineHealth(
+      primary.engines.down.map((d) => [d.engine, d.reason]),
+      mapped
+    )
+  }
+
+  const usable = definition.hosts
+    ? mapped.filter((result) => matchesFocusHosts(result.url, definition.hosts!))
+    : mapped
+  const returned = usable.slice(0, count)
+
+  return withSearchFetchMetadata(returned, {
+    provider,
+    rawCandidateCount: rawItems.length,
+    usableCandidateCount: usable.length,
+    latencyMs: primary.latencyMs,
+    attempts: primary.attempts,
+    error: null,
+    status: 200,
+    engines: health,
+  })
 }
 
 async function fetchDiscoverySearchResults(
@@ -3583,7 +3517,7 @@ async function fetchDiscoverySearchResults(
       }
     : null
   const aggregateMetadata: SearchFetchMetadata = {
-    provider: WEB_SEARCH_PROVIDER,
+    provider: metadata[0]?.provider ?? WEB_SEARCH_PROVIDER,
     rawCandidateCount: metadata.reduce((total, entry) => total + entry.rawCandidateCount, 0),
     usableCandidateCount: metadata.reduce((total, entry) => total + entry.usableCandidateCount, 0),
     latencyMs: metadata.reduce((total, entry) => total + entry.latencyMs, 0),
@@ -3593,6 +3527,7 @@ async function fetchDiscoverySearchResults(
       : null,
     status: failures[0]?.status ?? null,
     engines,
+    failureKind: failedMetadata[0]?.failureKind ?? null,
   }
 
   if (successful.length === 0) {
@@ -3681,6 +3616,7 @@ function buildSingleRetrievalDiagnostics(input: {
       detail: input.webDetail,
       status: web.status,
       partial: input.webPartial === true || (web.engines?.down.length ?? 0) > 0,
+      failureKind: web.failureKind ?? null,
     },
     local: input.local ?? skippedRetrievalAttempt(LOCAL_SEARCH_PROVIDER),
     engines: web.engines,
@@ -3775,7 +3711,7 @@ function buildAggregateRetrievalDiagnostics(input: {
   return buildQueryRetrievalDiagnostics({
     strategy: 'weighted-rrf-research-v1',
     web: {
-      provider: WEB_SEARCH_PROVIDER,
+      provider: webAttempts[0]?.provider ?? WEB_SEARCH_PROVIDER,
       attempted: webAttempts.length > 0,
       rawCandidateCount: webAttempts.reduce((total, attempt) => total + attempt.rawCandidateCount, 0),
       usableCandidateCount: input.usableWebCount,
@@ -3787,6 +3723,7 @@ function buildAggregateRetrievalDiagnostics(input: {
       status: failureStatus,
       partial: failedAttempts.length > 0 || down.length > 0,
       detail: `attempts=${webAttempts.length}, provider-usable=${webAttempts.reduce((total, attempt) => total + attempt.usableCandidateCount, 0)}`,
+      failureKind: failedAttempts[0]?.failureKind ?? null,
     },
     local: {
       provider: LOCAL_SEARCH_PROVIDER,
@@ -4214,6 +4151,7 @@ app.get('/api/health', async (c) => {
       total: searchEngineHealth.live.length + searchEngineHealth.down.length,
       coveragePct: Math.round(coverage * 100),
     },
+    searchProviders: searchRegistry.describe(),
     llm: llmCheck.ok,
     database: databaseCheck.ok,
     databaseDiagnostics,
@@ -4302,6 +4240,101 @@ app.post('/api/ai/discover', async (c) => {
     } catch { return { ...description, available: false } }
   }))
   return c.json({ activeId: aiConnections.list().activeId, connections: results })
+})
+
+app.get('/api/search/providers', (c) => {
+  return c.json(searchRegistry.describe())
+})
+
+app.patch('/api/search/providers/:id', async (c) => {
+  const id = c.req.param('id')
+  const descriptions = searchRegistry.describe()
+  const providerDesc = descriptions.find((p) => p.identity.id === id)
+  if (!providerDesc) {
+    return c.json({ error: `Provider ${id} not found` }, 404)
+  }
+
+  let body: Partial<ProviderConfigPatch>
+  try {
+    body = (await c.req.json()) as Partial<ProviderConfigPatch>
+  } catch {
+    return c.json({ error: 'invalid JSON body' }, 400)
+  }
+
+  if (body.settings && typeof body.settings === 'object') {
+    const fieldMap = new Map(providerDesc.configFields.map((f) => [f.key, f]))
+    for (const [key, val] of Object.entries(body.settings)) {
+      const field = fieldMap.get(key)
+      if (field) {
+        if (field.kind === 'number' && typeof val !== 'number') {
+          return c.json({ error: `Field "${key}" must be a number` }, 400)
+        }
+        if (field.kind === 'boolean' && typeof val !== 'boolean') {
+          return c.json({ error: `Field "${key}" must be a boolean` }, 400)
+        }
+        if ((field.kind === 'text' || field.kind === 'url') && typeof val !== 'string') {
+          return c.json({ error: `Field "${key}" must be a string` }, 400)
+        }
+        if (field.kind === 'select' && field.options) {
+          if (!field.options.some((opt) => opt.value === val)) {
+            return c.json({ error: `Invalid option for field "${key}"` }, 400)
+          }
+        }
+      }
+    }
+  }
+
+  if (body.budgets && typeof body.budgets === 'object') {
+    if (
+      body.budgets.requestsPerDay !== undefined &&
+      body.budgets.requestsPerDay !== null &&
+      (!Number.isFinite(body.budgets.requestsPerDay) || body.budgets.requestsPerDay < 0)
+    ) {
+      return c.json({ error: 'requestsPerDay budget must be a non-negative number or null' }, 400)
+    }
+    if (
+      body.budgets.monthlySpendUsd !== undefined &&
+      body.budgets.monthlySpendUsd !== null &&
+      (!Number.isFinite(body.budgets.monthlySpendUsd) || body.budgets.monthlySpendUsd < 0)
+    ) {
+      return c.json({ error: 'monthlySpendUsd budget must be a non-negative number or null' }, 400)
+    }
+  }
+
+  if (body.priority !== undefined && (!Number.isFinite(body.priority) || body.priority < 0)) {
+    return c.json({ error: 'priority must be a non-negative number' }, 400)
+  }
+
+  if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
+    return c.json({ error: 'enabled must be a boolean' }, 400)
+  }
+
+  try {
+    const updated = searchRegistry.updateConfig(id, body)
+    return c.json(updated)
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Could not update search provider' }, 400)
+  }
+})
+
+app.post('/api/search/providers/:id/check', async (c) => {
+  const id = c.req.param('id')
+  const descriptions = searchRegistry.describe()
+  const providerDesc = descriptions.find((p) => p.identity.id === id)
+  if (!providerDesc) {
+    return c.json({ error: `Provider ${id} not found` }, 404)
+  }
+
+  try {
+    const result = await searchRegistry.check(id)
+    return c.json(result)
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Check failed' }, 500)
+  }
+})
+
+app.get('/api/search/providers/usage', (c) => {
+  return c.json(searchRegistry.getStore().usage)
 })
 
 app.get('/api/models', async (c) => {
@@ -4526,6 +4559,7 @@ registerLibraryRoutes(app, {
   readLocalExcerpt,
   onLibraryChanged: () => invalidateCollectionHostPreferences(),
 })
+require('./retention-routes').registerRetentionRoutes(app, { getDb: getDatabaseHandle })
 
 app.get('/api/telemetry', async (c) => c.json(await getTelemetrySummary()))
 
@@ -7494,6 +7528,9 @@ export const __test__ = {
     knowledgeHydrated = true
     knowledgeBackendKind = 'memory'
     rebuildBm25Stats(knowledgeIndex)
+    searchRegistry.clearCache()
+    searchRegistry.resetCircuitBreakers()
+    searchRegistry.resetUsage()
   },
   /** Test-only seam: runs the same scorer over a SQLite store for parity tests. */
   useKnowledgeStore(store: LocalIndexStore, resources: PersistedKnowledgeResource[] = []) {
@@ -7515,4 +7552,5 @@ export const __test__ = {
   verifyCitationLexicalSupport,
 }
 
+export { app }
 export default app

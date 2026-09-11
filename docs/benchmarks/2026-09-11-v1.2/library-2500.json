@@ -1,0 +1,79 @@
+{
+  "label": "collections-scale",
+  "targetItems": 2500,
+  "targetCollections": 40,
+  "targetTags": 60,
+  "commit": "b9b7e2d",
+  "machine": {
+    "cpus": 24,
+    "platform": "linux",
+    "bun": "1.3.10"
+  },
+  "startupMs": 1059,
+  "populate": {
+    "itemsCreated": 2500,
+    "durationMs": 39618,
+    "itemsPerSec": 63.1
+  },
+  "databaseBytes": 50028544,
+  "singleSave": {
+    "count": 50,
+    "failures": 0,
+    "p50": 23.7,
+    "p95": 61.7,
+    "max": 78.3
+  },
+  "listFirstPage": {
+    "count": 50,
+    "failures": 0,
+    "p50": 8.3,
+    "p95": 16.2,
+    "max": 17.2
+  },
+  "listWithTextFilter": {
+    "count": 50,
+    "failures": 0,
+    "p50": 44.7,
+    "p95": 68.9,
+    "max": 84.4
+  },
+  "recall": {
+    "count": 30,
+    "failures": 0,
+    "p50": 15.1,
+    "p95": 55.8,
+    "max": 59.8
+  },
+  "itemDetailFetch": {
+    "count": 50,
+    "failures": 0,
+    "p50": 1.7,
+    "p95": 6.6,
+    "max": 10.6
+  },
+  "exportPreview": {
+    "count": 30,
+    "failures": 0,
+    "p50": 142.9,
+    "p95": 1851,
+    "max": 1877.8
+  },
+  "healthDuringBulkImport": {
+    "importDurationMs": 3921,
+    "importResult": {
+      "imported": 200,
+      "skipped": 0,
+      "variants": 0,
+      "collections": 0
+    },
+    "importOk": true,
+    "health": {
+      "count": 1,
+      "failures": 0,
+      "p50": 4257.4,
+      "p95": 4257.4,
+      "max": 4257.4
+    }
+  },
+  "totalBenchDurationMs": 74028
+}

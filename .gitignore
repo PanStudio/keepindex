@@ -34,3 +34,4 @@ compose.override.yml
 
 # AI connection credentials stay on this installation.
 **/ai-connections.json*
+**/search-providers.json*

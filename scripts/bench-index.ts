@@ -117,6 +117,12 @@ async function ensureCorpus(): Promise<{ files: number; bytes: number }> {
   return summary
 }
 
+// Plain timer sleep. In Bun 1.3.10 three concurrent `Bun.sleep` calls issued at
+// the instant the index job completed never resolved (see docs/benchmarks/2026-09-11-v1.2).
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+}
+
 type Sample = { at: number; latencyMs: number; ok: boolean; status: number | null }
 
 function percentile(values: number[], p: number): number | null {
@@ -145,9 +151,18 @@ async function rssMiB(pid: number): Promise<{ rss: number; hwm: number } | null>
 }
 
 const benchStartedAt = performance.now()
+let lastProgress = { message: 'starting', at: performance.now() }
 function progress(message: string): void {
+  lastProgress = { message, at: performance.now() }
   console.error(`[bench ${((performance.now() - benchStartedAt) / 1000).toFixed(1)}s] ${message}`)
 }
+// A heartbeat makes a silent stall visible: it names the last phase reached
+// and how long ago, without keeping the process alive on its own.
+const heartbeat = setInterval(() => {
+  const idleSeconds = (performance.now() - lastProgress.at) / 1000
+  if (idleSeconds >= 30) console.error(`[bench heartbeat] no progress for ${idleSeconds.toFixed(0)}s; last: ${lastProgress.message}`)
+}, 30_000)
+;(heartbeat as unknown as { unref?: () => void }).unref?.()
 
 async function timedFetch(path: string, init?: RequestInit, timeoutMs = 30_000): Promise<Sample & { body: unknown }> {
   const startedAt = performance.now()
@@ -180,40 +195,60 @@ async function timedFetch(path: string, init?: RequestInit, timeoutMs = 30_000):
   }
 }
 
-/** Polls a cheap endpoint and health while `work` runs. */
+/**
+ * Polls a cheap endpoint and health while `work` runs.
+ *
+ * Every loop reports its own exit and the join is bounded: a loop that does
+ * not stop within `JOIN_TIMEOUT_MS` after the work finishes is reported by
+ * name with its last activity instead of hanging the whole benchmark. The
+ * samples collected so far are still summarized.
+ */
+const JOIN_TIMEOUT_MS = 20_000
+
 async function observeDuring<T>(pid: number, work: () => Promise<T>, healthPath: string | null) {
   const probes: Sample[] = []
   const health: Sample[] = []
   let peakRss = 0
   let running = true
-  const probeLoop = (async () => {
+  const lastActivity: Record<string, string> = {}
+  const exited = new Set<string>()
+  const loop = (name: string, intervalMs: number, step: () => Promise<void>) => (async () => {
+    let iterations = 0
     while (running) {
-      const sample = await timedFetch('/api/ai/connections', undefined, 10_000)
-      probes.push(sample)
-      await Bun.sleep(200)
+      lastActivity[name] = `iteration ${iterations} started at ${new Date().toISOString()}`
+      await step()
+      iterations += 1
+      lastActivity[name] = `iteration ${iterations} finished at ${new Date().toISOString()}`
+      if (!running) break
+      await sleep(intervalMs)
     }
+    exited.add(name)
+    progress(`${name} loop exited after ${iterations} iterations`)
   })()
-  const healthLoop = healthPath ? (async () => {
-    while (running) {
-      const sample = await timedFetch(healthPath, undefined, 10_000)
-      health.push(sample)
-      await Bun.sleep(1000)
-    }
-  })() : Promise.resolve()
-  const memoryLoop = (async () => {
-    while (running) {
-      const memory = await rssMiB(pid)
-      if (memory) peakRss = Math.max(peakRss, memory.rss)
-      await Bun.sleep(250)
-    }
-  })()
+  const probeLoop = loop('probe', 200, async () => {
+    probes.push(await timedFetch('/api/ai/connections', undefined, 10_000))
+  })
+  const healthLoop = healthPath ? loop('health', 1000, async () => {
+    health.push(await timedFetch(healthPath, undefined, 10_000))
+  }) : Promise.resolve()
+  const memoryLoop = loop('memory', 250, async () => {
+    const memory = await rssMiB(pid)
+    if (memory) peakRss = Math.max(peakRss, memory.rss)
+  })
   const startedAt = performance.now()
   const result = await work()
   const durationMs = performance.now() - startedAt
   running = false
   progress('observed work finished; stopping probes')
-  await Promise.all([probeLoop, healthLoop, memoryLoop])
-  return { result, durationMs: Math.round(durationMs), probe: summarize(probes), health: summarize(health), peakRssMiB: peakRss }
+  const joined = await Promise.race([
+    Promise.all([probeLoop, healthLoop, memoryLoop]).then(() => true),
+    sleep(JOIN_TIMEOUT_MS).then(() => false),
+  ])
+  if (!joined) {
+    const pending = ['probe', 'health', 'memory'].filter((name) => !exited.has(name))
+    progress(`WARNING: loops still pending after ${JOIN_TIMEOUT_MS} ms: ${pending.map((name) => `${name} (${lastActivity[name] ?? 'never ran'})`).join('; ')}`)
+  }
+  return { result, durationMs: Math.round(durationMs), probe: summarize(probes), health: summarize(health), peakRssMiB: peakRss, probesJoined: joined }
 }
 
 async function waitForServer(timeoutMs = 120_000): Promise<number> {
@@ -221,7 +256,7 @@ async function waitForServer(timeoutMs = 120_000): Promise<number> {
   while (performance.now() - startedAt < timeoutMs) {
     const sample = await timedFetch('/api/ai/connections', undefined, 2000)
     if (sample.ok) return Math.round(performance.now() - startedAt)
-    await Bun.sleep(100)
+    await sleep(100)
   }
   throw new Error('benchmark server did not start')
 }
@@ -239,7 +274,7 @@ async function runIndexJob(): Promise<Sample & { body: unknown }> {
   if (started.status !== 202) return started
   const jobId = (started.body as { job?: { id?: string } } | null)?.job?.id
   while (true) {
-    await Bun.sleep(500)
+    await sleep(500)
     const jobs = await timedFetch('/api/knowledge/jobs', undefined, 10_000)
     const job = ((jobs.body as { jobs?: Array<Record<string, unknown>> } | null)?.jobs ?? []).find((entry) => entry.id === jobId)
     if (!job || (job.state !== 'queued' && job.state !== 'running')) {
@@ -343,7 +378,7 @@ async function main() {
       const reader = (async () => {
         while (refreshing) {
           refreshQueries.push(await timedFetch(`/api/knowledge/query?q=${encodeURIComponent('kestrel retention policy')}&limit=10`, undefined, 60_000))
-          await Bun.sleep(300)
+          await sleep(300)
         }
       })()
       const refresh = await observeDuring(server.pid, () => runIndexJob(), '/api/health')
@@ -368,3 +403,6 @@ async function main() {
 }
 
 await main()
+// Exit explicitly: a probe loop whose timer never fires must not keep the
+// process alive after the report is written.
+process.exit(0)

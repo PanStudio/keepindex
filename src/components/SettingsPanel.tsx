@@ -1,4 +1,6 @@
 import { AiConnectionSettings } from './AiConnectionSettings'
+import { SearchProviderSettings } from './settings/SearchProviderSettings'
+import { PrivacySettings } from './settings/PrivacySettings'
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -255,6 +257,8 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                 </CardContent>
               </Card>
 
+              <SearchProviderSettings />
+
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><Gauge className="size-3.5 text-primary" /> Impact assumptions</CardTitle></CardHeader>
                 <CardContent className="space-y-3 text-xs">
@@ -294,6 +298,8 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                   </div>
                 </CardContent>
               </Card>
+
+              <PrivacySettings />
             </div>
           </motion.aside>
         </>

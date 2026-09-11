@@ -1,0 +1,126 @@
+{
+  "label": "v1.2-b9b7e2d",
+  "appDir": "/home/akougkas/projects/keepindex",
+  "commit": "b9b7e2d",
+  "corpus": {
+    "files": 8000,
+    "bytes": 178293358,
+    "targetChunks": 160000,
+    "chunksPerFile": 20,
+    "path": "/home/akougkas/.cache/keepindex-bench/corpus-160000"
+  },
+  "machine": {
+    "cpus": 24,
+    "platform": "linux",
+    "bun": "1.3.10"
+  },
+  "startupMs": 1056,
+  "idleRssMiB": {
+    "rss": 74,
+    "hwm": 74
+  },
+  "fullIndex": {
+    "result": {
+      "ok": true,
+      "status": 200,
+      "indexed": 160000,
+      "files": 7930,
+      "capped": true
+    },
+    "durationMs": 63313,
+    "probe": {
+      "count": 257,
+      "failures": 0,
+      "p50": 50.2,
+      "p95": 422.2,
+      "max": 616
+    },
+    "health": {
+      "count": 69,
+      "failures": 0,
+      "p50": 108.1,
+      "p95": 468.5,
+      "max": 531
+    },
+    "peakRssMiB": 135,
+    "probesJoined": false
+  },
+  "afterIndexRssMiB": {
+    "rss": 94,
+    "hwm": 133
+  },
+  "databaseBytes": 458727424,
+  "warmLocalQuery": {
+    "count": 20,
+    "failures": 0,
+    "p50": 2.3,
+    "p95": 9.2,
+    "max": 10
+  },
+  "plantedFactTop1": [
+    {
+      "query": "kestrel retention policy",
+      "expected": "note-17.md",
+      "top1": "note-17.md",
+      "hit": true
+    },
+    {
+      "query": "orchard gateway port",
+      "expected": "note-311.md",
+      "top1": "note-311.md",
+      "hit": true
+    },
+    {
+      "query": "lumen-cache eviction",
+      "expected": "note-2048.md",
+      "top1": "note-2048.md",
+      "hit": true
+    },
+    {
+      "query": "basalt 3.2.1 changelog",
+      "expected": "note-4095.md",
+      "top1": "note-4095.md",
+      "hit": true
+    },
+    {
+      "query": "heron onboarding checklist",
+      "expected": "note-7001.md",
+      "top1": "note-7001.md",
+      "hit": true
+    }
+  ],
+  "refreshDuringReads": {
+    "result": {
+      "ok": true,
+      "status": 200
+    },
+    "durationMs": 2238,
+    "probe": {
+      "count": 11,
+      "failures": 0,
+      "p50": 2.3,
+      "p95": 11.1,
+      "max": 11
+    },
+    "health": {
+      "count": 3,
+      "failures": 0,
+      "p50": 13.2,
+      "p95": 39.7,
+      "max": 40
+    },
+    "peakRssMiB": 114,
+    "probesJoined": true,
+    "readerQueries": {
+      "count": 8,
+      "failures": 0,
+      "p50": 3.8,
+      "p95": 10.4,
+      "max": 10
+    }
+  },
+  "finalRssMiB": {
+    "rss": 109,
+    "hwm": 133
+  }
+}

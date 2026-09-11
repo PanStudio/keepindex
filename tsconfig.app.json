@@ -30,7 +30,8 @@
   },
   "include": [
     "src",
-    "shared"
+    "shared",
+    "server/providers/contract.ts"
   ],
   "exclude": [
     "src/**/*.test.ts"

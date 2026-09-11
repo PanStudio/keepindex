@@ -16,6 +16,7 @@ export type RetrievalAttemptSnapshot = {
   detail?: string | null
   status?: number | null
   partial?: boolean
+  failureKind?: string | null
 }
 
 export type EngineHealthSnapshot = {
@@ -51,6 +52,21 @@ export function classifyRetrievalOutcome(
     if (attempt.status === 429) return 'rate-limited'
     if (attempt.status === 408 || /tim(?:e|ed)\s*out|timeout/i.test(attempt.error)) return 'timeout'
     if (/unavailable|unreachable|dns|connect|refused|network/i.test(attempt.error)) return 'unreachable'
+    return 'error'
+  }
+  if (attempt.failureKind) {
+    if (attempt.usableCandidateCount > 0 || attempt.rawCandidateCount > 0) return 'partial'
+    if (
+      attempt.failureKind === 'throttled' ||
+      attempt.failureKind === 'budget-exceeded' ||
+      attempt.failureKind === 'quota-exhausted'
+    ) {
+      return 'rate-limited'
+    }
+    if (attempt.failureKind === 'timeout') return 'timeout'
+    if (attempt.failureKind === 'unavailable' || attempt.failureKind === 'circuit-open') {
+      return 'unreachable'
+    }
     return 'error'
   }
   // A provider that reported degradation (suspended engines, a failed

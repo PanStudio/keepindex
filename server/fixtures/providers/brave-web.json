@@ -1,0 +1,27 @@
+{
+  "query": {
+    "original": "keepindex private search"
+  },
+  "web": {
+    "results": [
+      {
+        "title": "KeepIndex: Private Search Engine",
+        "url": "https://keepindex.ing",
+        "description": "Private search engine on your local computer with your choice of AI models.",
+        "page_age": "2024-05-15T12:00:00Z",
+        "age": "May 15, 2024"
+      },
+      {
+        "title": "Local Retrieval Guide",
+        "url": "https://example.com/local-retrieval",
+        "description": "A comprehensive guide to local search concepts and retrieval pipelines.",
+        "age": "2 days ago"
+      },
+      {
+        "title": "Undated Document Reference",
+        "url": "https://example.org/undated-doc",
+        "description": "An overview of indexed documents without published dates."
+      }
+    ]
+  }
+}
