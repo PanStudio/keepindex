@@ -6,6 +6,7 @@ export const KEEPINDEX_STORAGE_KEYS = {
   theme: 'keepindex-theme',
   journey: 'keepindex-journey',
   workspaceRecovery: 'keepindex-workspace-recovery',
+  libraryPreferences: 'keepindex-library-preferences',
 } as const
 
 export const CLIENT_STORAGE_KEYS = [
@@ -16,6 +17,7 @@ export const CLIENT_STORAGE_KEYS = [
   KEEPINDEX_STORAGE_KEYS.theme,
   KEEPINDEX_STORAGE_KEYS.journey,
   KEEPINDEX_STORAGE_KEYS.workspaceRecovery,
+  KEEPINDEX_STORAGE_KEYS.libraryPreferences,
 ] as const
 
 export type ClientStorageKey = (typeof CLIENT_STORAGE_KEYS)[number]

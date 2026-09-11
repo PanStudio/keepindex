@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { BookOpenText, Check, Code2, Copy, File, FileText, Globe2, History } from 'lucide-react'
+import { BookOpenText, Bookmark, Check, Code2, Copy, File, FileText, Globe2, History, Library, NotebookPen, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAppStore, type Source, type KnowledgeSource } from '@/stores/app-store'
+import { useAppStore, type Source, type KnowledgeSource, type SavedSource } from '@/stores/app-store'
+import { useLibraryStore } from '@/stores/library-store'
+import { captureCurrentResult } from '@/lib/save-capture'
 import { cn } from '@/lib/utils'
 
 function getDomain(url: string): string {
@@ -17,13 +19,14 @@ export function SourcesPanel() {
   const mode = useAppStore((s) => s.mode)
   const sources = useAppStore((s) => (mode === 'research' ? s.researchSources.web : s.sources))
   const localSources = useAppStore((s) => (mode === 'research' ? s.researchSources.local : s.localSources))
+  const savedSources = useAppStore((s) => (mode === 'research' ? s.researchSources.saved ?? [] : s.savedSources))
   const isLoading = useAppStore((s) => s.isLoading)
   const isResearching = useAppStore((s) => s.isResearching)
   const answer = useAppStore((s) => s.answer)
   const researchReport = useAppStore((s) => s.researchReport)
   const hasCompletedQuery = (mode === 'ai' && answer) || (mode === 'research' && researchReport)
 
-  if ((isLoading || isResearching) && sources.length === 0 && localSources.length === 0) {
+  if ((isLoading || isResearching) && sources.length === 0 && localSources.length === 0 && savedSources.length === 0) {
     return (
       <div className="space-y-3">
         {[1, 2, 3, 4].map((i) => (
@@ -33,7 +36,7 @@ export function SourcesPanel() {
     )
   }
 
-  if (sources.length === 0 && localSources.length === 0) {
+  if (sources.length === 0 && localSources.length === 0 && savedSources.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
         {hasCompletedQuery ? 'No sources found for this query.' : 'Sources will appear here once you submit a query.'}
@@ -70,7 +73,77 @@ export function SourcesPanel() {
           </ul>
         </div>
       )}
+      {savedSources.length > 0 && (
+        <div className="border-t border-border/50 pt-4">
+          <h3 className="mb-1 text-xs font-medium uppercase tracking-widest text-muted-foreground">Your Collections</h3>
+          <p className="mb-2 text-[10px] leading-snug text-muted-foreground">Saved earlier. Excerpts may be stale; notes and prior answers are not independent evidence.</p>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {savedSources.map((s, i) => <SavedSourceCard key={`${s.itemId}-${i}`} source={s} index={i} />)}
+          </ul>
+        </div>
+      )}
     </div>
+  )
+}
+
+function SavedSourceCard({ source, index }: { source: SavedSource; index: number }) {
+  const setSourcePreview = useAppStore((state) => state.setSourcePreview)
+  const Icon = source.type === 'saved-note' ? NotebookPen : source.type === 'saved-answer' ? Sparkles : Library
+  const label = source.type === 'saved-note' ? 'your note' : source.type === 'saved-answer' ? 'prior AI answer' : 'saved excerpt'
+  return (
+    <li id={`source-S${index + 1}`}>
+      <button
+        type="button"
+        onClick={() => setSourcePreview({ type: 'saved', index, source })}
+        className="flex w-full items-start gap-2 rounded-lg border border-[oklch(0.52_0.15_300/0.25)] p-2.5 text-left transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[oklch(0.52_0.15_300/0.4)]"
+      >
+        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[oklch(0.52_0.15_300)] px-1 font-mono text-xs font-semibold text-white">S{index + 1}</span>
+        <Icon className="mt-0.5 size-4 shrink-0 text-[oklch(0.52_0.15_300)]" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-sm font-medium">{source.title}</p>
+          <p className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+            {label} · saved {new Date(source.savedAt).toLocaleDateString()}{source.savedIn.length > 1 ? ` · in ${source.savedIn.length} items` : ''}
+          </p>
+          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{source.text.slice(0, 160)}</p>
+        </div>
+      </button>
+    </li>
+  )
+}
+
+/** Saves one source with its excerpt and attribution, without the answer. */
+function SaveSourceButton({ source }: { source: Source | KnowledgeSource }) {
+  const save = useLibraryStore((state) => state.save)
+  const [status, setStatus] = useState<'idle' | 'pending' | 'saved' | 'failed'>('idle')
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="h-6 w-6 shrink-0"
+      title={status === 'saved' ? 'Saved to Collections' : status === 'failed' ? 'Save failed; click to retry' : 'Save this source (excerpt and link)'}
+      aria-label="Save this source to Collections"
+      disabled={status === 'pending'}
+      onClick={async (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        const capture = captureCurrentResult({ selectedSources: [source] })
+        if (!capture) return
+        setStatus('pending')
+        const outcome = await save({ kind: 'source', preset: 'evidence', capture })
+        setStatus(outcome.status === 'failed' ? 'failed' : 'saved')
+      }}
+    >
+      {status === 'saved' ? <Check className="size-3 text-primary" /> : <Bookmark className={cn('size-3', status === 'failed' ? 'text-destructive' : 'text-muted-foreground')} />}
+    </Button>
+  )
+}
+
+function SavedInBadge({ count }: { count?: number }) {
+  if (!count) return null
+  return (
+    <span className="ml-1 rounded border border-[oklch(0.52_0.15_300/0.3)] px-1 font-mono text-[8px] uppercase text-[oklch(0.52_0.15_300)]" title="You kept this source in Collections before. A saved copy is the same source, not extra corroboration.">
+      in collections
+    </span>
   )
 }
 
@@ -110,16 +183,21 @@ function WebSourceCard({ source, index }: { source: Source; index: number }) {
             <p className="text-sm font-medium line-clamp-2">{source.title || source.url}</p>
             <p className="text-xs text-muted-foreground truncate mt-0.5">
               {source.kind === 'history' ? `${source.browser ?? 'browser'} · ${source.visitCount ?? 0} visits` : domain}
+              {source.publishedDate ? ` · ${source.publishedDate.slice(0, 10)}` : ''}
+              <span className="ml-1 font-mono text-[9px] uppercase">{source.evidenceKind === 'fetched' ? '· fetched' : '· snippet'}</span>
+              <SavedInBadge count={source.savedIn?.length} />
             </p>
             <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{source.snippet}</p>
           </div>
         </a>
+        <SaveSourceButton source={source} />
         <Button
           variant="ghost"
           size="icon-xs"
           onClick={handleCopy}
           className="shrink-0 h-6 w-6"
           title="Copy URL"
+          aria-label="Copy URL"
         >
           {copied ? (
             <Check className="size-3 text-primary" />
@@ -189,6 +267,7 @@ function LocalSourceCard({
               {source.resourceLabel ?? source.filePath}
               {source.startLine ? ` · L${source.startLine}${source.endLine && source.endLine !== source.startLine ? `–${source.endLine}` : ''}` : ''}
               {source.indexedAt && Date.now() - source.indexedAt > 24 * 60 * 60_000 ? ' · refresh due' : ''}
+              <SavedInBadge count={source.savedIn?.length} />
             </p>
             <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
               {source.content.slice(0, 150)}{source.content.length > 150 ? '…' : ''}
@@ -198,12 +277,14 @@ function LocalSourceCard({
             )}
           </div>
         </div>
+        <SaveSourceButton source={source} />
         <Button
           variant="ghost"
           size="icon-xs"
           onClick={handleCopy}
           className="shrink-0 h-6 w-6"
           title="Copy path"
+          aria-label="Copy path"
         >
           {copied ? (
             <Check className="size-3 text-primary" />

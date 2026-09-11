@@ -29,7 +29,7 @@ import {
   type KeepIndexBackup,
 } from '@/lib/state-backup'
 import { cn } from '@/lib/utils'
-import { collectionMutationQueue, sessionMutationQueue } from '@/lib/mutation-queue'
+import { sessionMutationQueue } from '@/lib/mutation-queue'
 
 interface SettingsPanelProps {
   isOpen: boolean
@@ -161,10 +161,7 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
     if (!pendingRestore) return
     setIsRestoring(true)
     try {
-      await Promise.all([
-        collectionMutationQueue.runAfterPending(async () => undefined),
-        sessionMutationQueue.runAfterPending(async () => undefined),
-      ])
+      await sessionMutationQueue.runAfterPending(async () => undefined)
       await restoreStateBackup(pendingRestore, setBackupStatus)
       window.location.reload()
     } catch (error) {

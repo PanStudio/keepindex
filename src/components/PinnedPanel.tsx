@@ -7,34 +7,25 @@ import { useAppStore } from '@/stores/app-store'
 import type { PinnedResult } from '@/stores/app-store'
 import { PanelShell } from '@/components/PanelShell'
 import { Button } from '@/components/ui/button'
+import { openCitation } from '@/components/AnswerPanel'
 import { markdownComponents, remarkCitations } from '@/lib/markdown-components'
 import { cn } from '@/lib/utils'
 
 function createCitationHandler(
   sources: PinnedResult['sources'],
-  localSources: PinnedResult['localSources']
+  localSources: PinnedResult['localSources'],
+  savedSources?: PinnedResult['savedSources']
 ) {
   return (e: React.MouseEvent) => {
     const target = (e.target as HTMLElement).closest('[data-citation]')
-    if (!target) return
-    const raw = target.getAttribute('data-citation')
+    const raw = target?.getAttribute('data-citation')
     if (!raw) return
 
-    const { setSourcePreview } = useAppStore.getState()
-
-    if (raw.startsWith('L')) {
-      const n = parseInt(raw.slice(1), 10)
-      if (n < 1 || n > 99) return
-      const index = n - 1
-      if (index >= localSources.length) return
-      setSourcePreview({ type: 'local', index, source: localSources[index] })
-    } else {
-      const n = parseInt(raw, 10)
-      if (n < 1 || n > 99) return
-      const index = n - 1
-      if (index >= sources.length) return
-      setSourcePreview({ type: 'web', index, source: sources[index] })
-    }
+    openCitation(raw, {
+      web: sources,
+      local: localSources,
+      saved: savedSources ?? useAppStore.getState().savedSources,
+    })
   }
 }
 
@@ -47,7 +38,7 @@ interface PinnedPanelProps {
 export function PinnedPanel({ pinned, onUnpin, className }: PinnedPanelProps) {
   const { query, answer, sources, localSources, mode } = pinned
 
-  const handleCitationClick = createCitationHandler(sources, localSources)
+  const handleCitationClick = createCitationHandler(sources, localSources, pinned.savedSources)
   const webCount = sources.length
   const localCount = localSources.length
   const wordCount = answer.trim().split(/\s+/).filter(Boolean).length

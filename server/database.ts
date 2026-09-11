@@ -1,5 +1,6 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { readKeepIndexEnvironment, type Environment } from './environment'
 import { canonicalizeUrl, tokenizeQuery } from './retrieval'
 
@@ -45,6 +46,18 @@ export type PersistedKnowledgeResource = {
   skippedLargeFiles: number
   skippedSensitiveFiles: number
   skippedUnreadableFiles: number
+  /** Outcome of the most recent refresh; an interrupted walk keeps committed batches. */
+  lastRefresh?: {
+    status: 'running' | 'complete' | 'interrupted' | 'failed'
+    startedAt: number
+    finishedAt: number | null
+    changedFiles: number
+    unchangedFiles: number
+    removedFiles: number
+    failedFiles: number
+    durationMs: number | null
+    error?: string
+  }
 }
 
 export type BrowserHistoryEntry = {
@@ -118,6 +131,8 @@ export type QueryRecordOutcome =
 export type QuerySourcePack = {
   web: unknown[]
   local: unknown[]
+  /** References to saved items used as evidence; their text stays in Collections. */
+  saved?: unknown[]
 }
 
 export type QueryTokenMetrics = {
@@ -307,27 +322,27 @@ export type DatabaseMaintenanceOptions = {
   optimize?: boolean
 }
 
-type SqlValue = string | number | bigint | null | Uint8Array
+export type SqlValue = string | number | bigint | null | Uint8Array
 
-type SqliteRunResult = {
+export type SqliteRunResult = {
   changes?: number | bigint
   lastInsertRowid?: number | bigint
 }
 
-type SqliteStatement = {
+export type SqliteStatement = {
   run: (...values: SqlValue[]) => SqliteRunResult | unknown
   all: (...values: SqlValue[]) => unknown[]
   get: (...values: SqlValue[]) => unknown
 }
 
-type SqliteDatabase = {
+export type SqliteDatabase = {
   exec: (sql: string) => unknown
   prepare?: (sql: string) => SqliteStatement
   query?: (sql: string) => SqliteStatement
   close?: () => unknown
 }
 
-type Row = Record<string, unknown>
+export type Row = Record<string, unknown>
 
 export type ResolveDatabasePathOptions = {
   environment?: Environment
@@ -357,23 +372,36 @@ const DEFAULT_JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
 const DEFAULT_RETENTION_DAYS_MS = 180 * 24 * 60 * 60_000
 const DEFAULT_SOURCE_PACK: QuerySourcePack = { web: [], local: [] }
 
-export const LATEST_SCHEMA_VERSION = 6
+export const LATEST_SCHEMA_VERSION = 8
 
 const dynamicImport = Function('specifier', 'return import(specifier)') as (
   specifier: string
 ) => Promise<Record<string, unknown>>
 
-function prepare(db: SqliteDatabase, sql: string): SqliteStatement {
+export function prepare(db: SqliteDatabase, sql: string): SqliteStatement {
   const statement = db.prepare?.(sql) ?? db.query?.(sql)
   if (!statement) throw new Error('SQLite runtime does not support prepared statements')
   return statement
 }
 
-function asRows(value: unknown[]): Row[] {
+export function asRows(value: unknown[]): Row[] {
   return value.filter((row): row is Row => typeof row === 'object' && row !== null)
 }
 
-function parseJson<T>(value: unknown, fallback: T): T {
+/** Runs `operation` in one IMMEDIATE transaction and rolls back on any error. */
+export function inTransaction<T>(db: SqliteDatabase, operation: () => T): T {
+  db.exec('BEGIN IMMEDIATE;')
+  try {
+    const result = operation()
+    db.exec('COMMIT;')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK;')
+    throw error
+  }
+}
+
+export function parseJson<T>(value: unknown, fallback: T): T {
   if (typeof value !== 'string') return fallback
   try {
     return JSON.parse(value) as T
@@ -611,13 +639,280 @@ const migrations: Array<{ version: number; up: (db: SqliteDatabase) => void }> =
       }
     },
   },
+  {
+    version: 7,
+    up(db) {
+      // Local index v2: chunks stay the durable derived store, but candidate
+      // generation moves from a whole-corpus in-memory scan to FTS5. Every
+      // ALTER below is constant-default, so SQLite rewrites no existing rows.
+      // Existing chunks keep fts_state = 0 until the background backfill
+      // tokenizes them in bounded batches after startup.
+      const chunkColumns: Array<[string, string]> = [
+        ['resource_id', 'TEXT'],
+        ['source_kind', 'TEXT'],
+        ['extension', 'TEXT'],
+        ['modified_at', 'REAL'],
+        ['metadata_only', 'INTEGER NOT NULL DEFAULT 0'],
+        ['tags_text', "TEXT NOT NULL DEFAULT ''"],
+        ['token_count', 'INTEGER NOT NULL DEFAULT 0'],
+        ['content_hash', 'TEXT'],
+        ['fts_state', 'INTEGER NOT NULL DEFAULT 0'],
+      ]
+      for (const [column, definition] of chunkColumns) {
+        if (!hasColumn(db, 'knowledge_chunks', column)) {
+          db.exec(`ALTER TABLE knowledge_chunks ADD COLUMN ${column} ${definition};`)
+        }
+      }
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_pending
+          ON knowledge_chunks(fts_state) WHERE fts_state = 0;
+        CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_resource
+          ON knowledge_chunks(resource_id);
+        CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_modified
+          ON knowledge_chunks(modified_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_hash
+          ON knowledge_chunks(content_hash);
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
+          terms,
+          content = '',
+          contentless_delete = 1,
+          tokenize = "unicode61 tokenchars '_'"
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts_vocab USING fts5vocab(knowledge_fts, 'row');
+
+        CREATE TABLE IF NOT EXISTS knowledge_files (
+          file_path TEXT PRIMARY KEY,
+          resource_id TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          size INTEGER,
+          modified_at REAL,
+          content_hash TEXT,
+          extractor TEXT,
+          source_kind TEXT,
+          extension TEXT,
+          indexed_bytes INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL CHECK (status IN ('indexed', 'metadata', 'error', 'empty')),
+          error TEXT,
+          chunk_count INTEGER NOT NULL DEFAULT 0,
+          indexed_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_knowledge_files_resource ON knowledge_files(resource_id);
+        CREATE INDEX IF NOT EXISTS idx_knowledge_files_hash ON knowledge_files(content_hash);
+      `)
+    },
+  },
+  {
+    version: 8,
+    up(db) {
+      // Collections v2. The v1 table is renamed, never dropped: it remains the
+      // recovery copy of every pre-1.2 saved answer. The library service
+      // converts its rows idempotently on first open.
+      const tables = new Set(asRows(prepare(db, "SELECT name FROM sqlite_master WHERE type = 'table'").all())
+        .map((row) => String(row.name ?? '')))
+      if (tables.has('collections') && !tables.has('legacy_collections_v1')) {
+        db.exec('ALTER TABLE collections RENAME TO legacy_collections_v1;')
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS legacy_collections_v1 (
+          id TEXT PRIMARY KEY,
+          query TEXT NOT NULL,
+          answer TEXT NOT NULL,
+          sources_json TEXT NOT NULL,
+          local_sources_json TEXT,
+          research_plan_json TEXT,
+          mode TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS library_items (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK (kind IN ('answer', 'research', 'search', 'passage', 'source', 'sources', 'note')),
+          title TEXT NOT NULL,
+          question TEXT NOT NULL DEFAULT '',
+          mode TEXT,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived', 'trashed')),
+          pinned INTEGER NOT NULL DEFAULT 0,
+          answer_status TEXT NOT NULL DEFAULT 'none'
+            CHECK (answer_status IN ('accepted', 'extractive', 'unverified', 'failed_draft', 'legacy', 'none')),
+          authority TEXT NOT NULL DEFAULT 'generated' CHECK (authority IN ('generated', 'user', 'source', 'mixed')),
+          note TEXT NOT NULL DEFAULT '',
+          current_version INTEGER NOT NULL DEFAULT 1,
+          revision INTEGER NOT NULL DEFAULT 1,
+          preset TEXT NOT NULL DEFAULT 'complete',
+          components_json TEXT NOT NULL DEFAULT '{}',
+          scope_json TEXT NOT NULL DEFAULT '{}',
+          runtime_json TEXT NOT NULL DEFAULT '{}',
+          ledger_json TEXT NOT NULL DEFAULT '{}',
+          omissions_json TEXT NOT NULL DEFAULT '[]',
+          origin TEXT NOT NULL DEFAULT 'capture'
+            CHECK (origin IN ('capture', 'legacy-server', 'legacy-browser', 'import', 'manual')),
+          origin_request_id TEXT,
+          client_request_id TEXT UNIQUE,
+          content_fingerprint TEXT,
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          captured_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          archived_at INTEGER,
+          trashed_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_library_items_status_updated ON library_items(status, updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_library_items_created ON library_items(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_library_items_fingerprint ON library_items(content_fingerprint);
+
+        CREATE TABLE IF NOT EXISTS library_item_versions (
+          item_id TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL,
+          body_markdown TEXT NOT NULL DEFAULT '',
+          body_kind TEXT NOT NULL CHECK (body_kind IN ('answer', 'report', 'selection', 'prose', 'search-snapshot', 'none')),
+          citation_style TEXT NOT NULL DEFAULT 'retained' CHECK (citation_style IN ('retained', 'stripped', 'none')),
+          partial INTEGER NOT NULL DEFAULT 0,
+          selection_json TEXT,
+          reason TEXT NOT NULL CHECK (reason IN ('capture', 'edit', 'refresh', 'import', 'legacy')),
+          created_at INTEGER NOT NULL,
+          PRIMARY KEY (item_id, version)
+        );
+
+        CREATE TABLE IF NOT EXISTS library_evidence (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK (kind IN ('web', 'history', 'local')),
+          identity TEXT NOT NULL,
+          url TEXT,
+          canonical_url TEXT,
+          domain TEXT,
+          file_path TEXT,
+          resource_label TEXT,
+          start_line INTEGER,
+          end_line INTEGER,
+          title TEXT NOT NULL DEFAULT '',
+          published_date TEXT,
+          source_modified_at INTEGER,
+          retrieved_at INTEGER,
+          indexed_at INTEGER,
+          provider TEXT,
+          engines_json TEXT,
+          excerpt TEXT,
+          excerpt_kind TEXT NOT NULL DEFAULT 'none' CHECK (excerpt_kind IN ('snippet', 'fetched', 'indexed-passage', 'none')),
+          content_hash TEXT,
+          snapshot TEXT,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_library_evidence_identity ON library_evidence(identity);
+        CREATE INDEX IF NOT EXISTS idx_library_evidence_canonical ON library_evidence(canonical_url);
+        CREATE INDEX IF NOT EXISTS idx_library_evidence_file ON library_evidence(file_path);
+
+        CREATE TABLE IF NOT EXISTS library_item_evidence (
+          item_id TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+          evidence_id TEXT NOT NULL REFERENCES library_evidence(id),
+          label TEXT,
+          role TEXT NOT NULL CHECK (role IN ('cited', 'retrieved', 'selected')),
+          position INTEGER NOT NULL,
+          retain_excerpt INTEGER NOT NULL DEFAULT 0,
+          retain_snapshot INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (item_id, evidence_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_library_item_evidence_evidence ON library_item_evidence(evidence_id);
+
+        CREATE TABLE IF NOT EXISTS library_citations (
+          item_id TEXT NOT NULL,
+          version INTEGER NOT NULL,
+          claim_index INTEGER NOT NULL,
+          evidence_id TEXT NOT NULL,
+          label TEXT NOT NULL,
+          PRIMARY KEY (item_id, version, claim_index, evidence_id),
+          FOREIGN KEY (item_id, version) REFERENCES library_item_versions(item_id, version) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS library_collections (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          color TEXT,
+          revision INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_library_collections_name ON library_collections(name COLLATE NOCASE);
+
+        CREATE TABLE IF NOT EXISTS library_memberships (
+          collection_id TEXT NOT NULL REFERENCES library_collections(id) ON DELETE CASCADE,
+          item_id TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+          added_at INTEGER NOT NULL,
+          PRIMARY KEY (collection_id, item_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_library_memberships_item ON library_memberships(item_id);
+
+        CREATE TABLE IF NOT EXISTS library_tags (
+          item_id TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+          tag TEXT NOT NULL COLLATE NOCASE,
+          PRIMARY KEY (item_id, tag)
+        );
+        CREATE INDEX IF NOT EXISTS idx_library_tags_tag ON library_tags(tag);
+
+        CREATE TABLE IF NOT EXISTS library_links (
+          from_item TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+          to_item TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+          relation TEXT NOT NULL DEFAULT 'related',
+          origin TEXT NOT NULL DEFAULT 'user' CHECK (origin IN ('user', 'suggested', 'derived')),
+          created_at INTEGER NOT NULL,
+          PRIMARY KEY (from_item, to_item)
+        );
+        CREATE INDEX IF NOT EXISTS idx_library_links_to ON library_links(to_item);
+
+        CREATE TABLE IF NOT EXISTS library_views (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          filter_json TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS preference_records (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK (kind IN ('prefer-domain', 'avoid-domain', 'source-feedback')),
+          subject TEXT NOT NULL,
+          value INTEGER NOT NULL DEFAULT 1,
+          note TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          UNIQUE (kind, subject)
+        );
+
+        -- Derived recall index. It only ever contains text that an item's
+        -- save policy retains, and it can be rebuilt from the tables above.
+        CREATE VIRTUAL TABLE IF NOT EXISTS library_fts USING fts5(
+          item_id UNINDEXED,
+          facet UNINDEXED,
+          evidence_id UNINDEXED,
+          title,
+          body,
+          tokenize = "unicode61 tokenchars '_'"
+        );
+      `)
+    },
+  },
 ]
 
 const requiredSchemaColumns: Record<string, string[]> = {
   app_meta: ['key', 'value', 'updated_at'],
-  knowledge_chunks: ['id', 'file_path', 'file_name', 'content', 'start_line', 'end_line', 'indexed_at', 'metadata_json'],
+  knowledge_chunks: [
+    'id', 'file_path', 'file_name', 'content', 'start_line', 'end_line', 'indexed_at', 'metadata_json',
+    'resource_id', 'source_kind', 'extension', 'modified_at', 'metadata_only', 'tags_text', 'token_count',
+    'content_hash', 'fts_state',
+  ],
+  knowledge_files: ['file_path', 'resource_id', 'size', 'modified_at', 'content_hash', 'status', 'chunk_count'],
   search_history: ['query', 'mode', 'focus', 'created_at', 'hit_count'],
-  collections: ['id', 'query', 'answer', 'sources_json', 'mode', 'created_at'],
+  legacy_collections_v1: ['id', 'query', 'answer', 'sources_json', 'mode', 'created_at'],
+  library_items: [
+    'id', 'kind', 'title', 'question', 'status', 'pinned', 'answer_status', 'note', 'current_version',
+    'revision', 'components_json', 'omissions_json', 'origin', 'client_request_id', 'captured_at',
+  ],
+  library_item_versions: ['item_id', 'version', 'body_markdown', 'body_kind', 'citation_style', 'reason'],
+  library_evidence: ['id', 'kind', 'identity', 'excerpt', 'excerpt_kind'],
+  library_item_evidence: ['item_id', 'evidence_id', 'role', 'retain_excerpt'],
+  library_collections: ['id', 'name'],
+  library_memberships: ['collection_id', 'item_id'],
+  library_tags: ['item_id', 'tag'],
+  library_links: ['from_item', 'to_item', 'origin'],
   shared_sessions: ['id', 'data_json', 'updated_at', 'revision', 'deleted'],
   search_telemetry: ['id', 'kind', 'query', 'latency_ms', 'success', 'created_at', 'request_id'],
   browser_history: ['id', 'source_key', 'browser', 'profile', 'url', 'title', 'last_visited_at'],
@@ -647,7 +942,37 @@ function validateSchema(db: SqliteDatabase): void {
   }
 }
 
-function applyMigrations(db: SqliteDatabase): number {
+/**
+ * Writes the irreplaceable tables to a private JSON file before an upgrade.
+ * Derived data (chunks, FTS, telemetry) is deliberately excluded: it can be
+ * rebuilt, and copying a large index would double disk use on every upgrade.
+ */
+function writePreMigrationBackup(db: SqliteDatabase, path: string, fromVersion: number, now: () => number): string | null {
+  if (path === ':memory:' || fromVersion < 1) return null
+  const tables = new Set(asRows(prepare(db, "SELECT name FROM sqlite_master WHERE type = 'table'").all())
+    .map((row) => String(row.name ?? '')))
+  const dump: Record<string, unknown[]> = {}
+  for (const table of ['collections', 'legacy_collections_v1', 'search_history', 'shared_sessions', 'library_items',
+    'library_item_versions', 'library_evidence', 'library_item_evidence', 'library_collections', 'library_memberships',
+    'library_tags', 'library_links', 'library_views']) {
+    if (tables.has(table)) dump[table] = prepare(db, `SELECT * FROM ${table}`).all()
+  }
+  dump.app_meta = prepare(db, "SELECT * FROM app_meta WHERE key <> 'knowledge_fts_backfill'").all()
+  const directory = join(dirname(path), 'backups')
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const file = join(directory, `keepindex-schema-v${fromVersion}-before-v${LATEST_SCHEMA_VERSION}-${now()}.json`)
+  writeFileSync(file, JSON.stringify({
+    schema: 'keepindex-pre-migration-backup',
+    version: 1,
+    fromSchemaVersion: fromVersion,
+    toSchemaVersion: LATEST_SCHEMA_VERSION,
+    createdAt: new Date(now()).toISOString(),
+    tables: dump,
+  }), { mode: 0o600 })
+  return file
+}
+
+function applyMigrations(db: SqliteDatabase, path = ':memory:', now: () => number = Date.now): number {
   const currentVersion = pragmaNumber(db, 'user_version')
   if (currentVersion > LATEST_SCHEMA_VERSION) {
     throw new Error(
@@ -658,6 +983,11 @@ function applyMigrations(db: SqliteDatabase): number {
     validateSchema(db)
     return currentVersion
   }
+
+  // A failed backup aborts the upgrade: the unmigrated database stays usable
+  // by the previous release instead of being altered without a recovery copy.
+  const backupPath = writePreMigrationBackup(db, path, currentVersion, now)
+  if (backupPath) console.log(`[keepindex-database] pre-migration backup written to ${backupPath}`)
 
   db.exec('BEGIN IMMEDIATE;')
   try {
@@ -691,6 +1021,7 @@ function mapQueryRecord(row: Row): QueryRecord {
     sourcePack: {
       web: Array.isArray(sourcePack?.web) ? sourcePack.web : [],
       local: Array.isArray(sourcePack?.local) ? sourcePack.local : [],
+      ...(Array.isArray(sourcePack?.saved) && sourcePack.saved.length > 0 ? { saved: sourcePack.saved } : {}),
     },
     citationIds: citations,
     grounding: parseJson<unknown | null>(row.grounding_json, null),
@@ -845,7 +1176,7 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
       db.exec('PRAGMA busy_timeout = 5000;')
       db.exec(`PRAGMA wal_autocheckpoint = ${walAutoCheckpointPages};`)
       db.exec(`PRAGMA journal_size_limit = ${journalSizeLimitBytes};`)
-      applyMigrations(db)
+      applyMigrations(db, path, now)
 
       const startupAt = now()
       prepare(
@@ -939,6 +1270,65 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
     return { path: knowledgePath, resources, chunks }
   }
 
+  /**
+   * The resource registry without chunk bodies. A legacy single-path install
+   * without a stored registry is described from SQL aggregates instead of
+   * loading its whole corpus into memory.
+   */
+  async function loadKnowledgeResources(): Promise<{ path: string | null; resources: PersistedKnowledgeResource[] }> {
+    const db = await getDatabase()
+    const pathRow = prepare(db, "SELECT value, updated_at FROM app_meta WHERE key = 'knowledge_path'").get() as Row | undefined
+    const resourcesRow = prepare(db, "SELECT value FROM app_meta WHERE key = 'knowledge_resources'").get() as Row | undefined
+    const knowledgePath = typeof pathRow?.value === 'string' ? pathRow.value : null
+    const stored = parseJson<PersistedKnowledgeResource[]>(resourcesRow?.value, [])
+    if (stored.length > 0 || !knowledgePath) return { path: knowledgePath, resources: stored }
+    const aggregate = prepare(
+      db,
+      `SELECT COUNT(*) AS chunks, COUNT(DISTINCT file_path) AS files, COALESCE(SUM(LENGTH(content)), 0) AS bytes
+       FROM knowledge_chunks`
+    ).get() as Row | undefined
+    return {
+      path: knowledgePath,
+      resources: [{
+        id: 'imported-primary',
+        path: knowledgePath,
+        label: knowledgePath.split('/').filter(Boolean).pop() ?? 'Primary vault',
+        kind: 'folder',
+        indexedAt: Number(pathRow?.updated_at ?? 0),
+        latestModifiedAt: 0,
+        fileCount: Number(aggregate?.files ?? 0),
+        chunkCount: Number(aggregate?.chunks ?? 0),
+        indexedBytes: Number(aggregate?.bytes ?? 0),
+        formatCounts: {},
+        capped: false,
+        skippedLargeFiles: 0,
+        skippedSensitiveFiles: 0,
+        skippedUnreadableFiles: 0,
+      }],
+    }
+  }
+
+  async function saveKnowledgeResources(knowledgePath: string | null, resources: PersistedKnowledgeResource[]): Promise<void> {
+    const db = await getDatabase()
+    const timestamp = now()
+    inTransaction(db, () => {
+      prepare(
+        db,
+        `INSERT INTO app_meta (key, value, updated_at) VALUES ('knowledge_resources', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      ).run(JSON.stringify(resources), timestamp)
+      if (knowledgePath) {
+        prepare(
+          db,
+          `INSERT INTO app_meta (key, value, updated_at) VALUES ('knowledge_path', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+        ).run(knowledgePath, timestamp)
+      } else {
+        prepare(db, "DELETE FROM app_meta WHERE key = 'knowledge_path'").run()
+      }
+    })
+  }
+
   async function replaceKnowledgeSnapshot(
     knowledgePath: string | null,
     chunks: PersistedKnowledgeChunk[],
@@ -948,6 +1338,10 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
     const timestamp = now()
     db.exec('BEGIN IMMEDIATE;')
     try {
+      // Replaced rows enter with fts_state = 0 and are tokenized by the
+      // local index backfill, so the FTS table and manifest restart empty.
+      db.exec("INSERT INTO knowledge_fts (knowledge_fts) VALUES ('delete-all');")
+      db.exec('DELETE FROM knowledge_files;')
       db.exec('DELETE FROM knowledge_chunks;')
       const insert = prepare(
         db,
@@ -992,6 +1386,8 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
     const db = await getDatabase()
     db.exec('BEGIN IMMEDIATE;')
     try {
+      db.exec("INSERT INTO knowledge_fts (knowledge_fts) VALUES ('delete-all');")
+      db.exec('DELETE FROM knowledge_files;')
       db.exec('DELETE FROM knowledge_chunks;')
       prepare(db, "DELETE FROM app_meta WHERE key IN ('knowledge_path', 'knowledge_resources')").run()
       db.exec('COMMIT;')
@@ -1052,14 +1448,15 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
     db.exec('DELETE FROM search_history;')
   }
 
-  async function listCollections(): Promise<PersistedCollection[]> {
+  /** Pre-1.2 saved answers, preserved verbatim for recovery and conversion. */
+  async function listLegacyCollections(): Promise<PersistedCollection[]> {
     const db = await getDatabase()
     const rows = asRows(
       prepare(
         db,
         `SELECT id, query, answer, sources_json, local_sources_json,
                 research_plan_json, mode, created_at
-         FROM collections ORDER BY created_at DESC`
+         FROM legacy_collections_v1 ORDER BY created_at DESC`
       ).all()
     )
     return rows.map((row) => ({
@@ -1074,41 +1471,9 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
     }))
   }
 
-  async function upsertCollection(item: PersistedCollection): Promise<void> {
-    const db = await getDatabase()
-    prepare(
-      db,
-      `INSERT INTO collections
-        (id, query, answer, sources_json, local_sources_json, research_plan_json, mode, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         query = excluded.query,
-         answer = excluded.answer,
-         sources_json = excluded.sources_json,
-         local_sources_json = excluded.local_sources_json,
-         research_plan_json = excluded.research_plan_json,
-         mode = excluded.mode,
-         created_at = excluded.created_at`
-    ).run(
-      item.id,
-      item.query,
-      item.answer,
-      JSON.stringify(item.sources),
-      item.localSources ? JSON.stringify(item.localSources) : null,
-      item.researchPlan ? JSON.stringify(item.researchPlan) : null,
-      item.mode,
-      item.createdAt
-    )
-  }
-
-  async function deleteCollection(id: string): Promise<void> {
-    const db = await getDatabase()
-    prepare(db, 'DELETE FROM collections WHERE id = ?').run(id)
-  }
-
-  async function clearCollections(): Promise<void> {
-    const db = await getDatabase()
-    db.exec('DELETE FROM collections;')
+  /** The opened handle for modules that own their own tables (library, local index). */
+  async function getHandle(): Promise<SqliteDatabase> {
+    return getDatabase()
   }
 
   function readSharedSessionRecord(db: SqliteDatabase): SharedSessionRecord {
@@ -1700,16 +2065,16 @@ export function createDatabaseService(options: DatabaseServiceOptions = {}) {
     path,
     close,
     loadKnowledgeSnapshot,
+    loadKnowledgeResources,
+    saveKnowledgeResources,
     replaceKnowledgeSnapshot,
     clearKnowledgeSnapshot,
     listSearchHistory,
     upsertSearchHistory,
     deleteSearchHistory,
     clearSearchHistory,
-    listCollections,
-    upsertCollection,
-    deleteCollection,
-    clearCollections,
+    listLegacyCollections,
+    getHandle,
     getSharedSession,
     getSharedSessionRecord,
     compareAndSwapSharedSession,
@@ -1740,16 +2105,16 @@ export type DatabaseService = ReturnType<typeof createDatabaseService>
 const defaultDatabaseService = createDatabaseService({ path: DEFAULT_DATABASE_PATH })
 
 export const loadKnowledgeSnapshot = defaultDatabaseService.loadKnowledgeSnapshot
+export const loadKnowledgeResources = defaultDatabaseService.loadKnowledgeResources
+export const saveKnowledgeResources = defaultDatabaseService.saveKnowledgeResources
 export const replaceKnowledgeSnapshot = defaultDatabaseService.replaceKnowledgeSnapshot
 export const clearKnowledgeSnapshot = defaultDatabaseService.clearKnowledgeSnapshot
 export const listSearchHistory = defaultDatabaseService.listSearchHistory
 export const upsertSearchHistory = defaultDatabaseService.upsertSearchHistory
 export const deleteSearchHistory = defaultDatabaseService.deleteSearchHistory
 export const clearSearchHistory = defaultDatabaseService.clearSearchHistory
-export const listCollections = defaultDatabaseService.listCollections
-export const upsertCollection = defaultDatabaseService.upsertCollection
-export const deleteCollection = defaultDatabaseService.deleteCollection
-export const clearCollections = defaultDatabaseService.clearCollections
+export const listLegacyCollections = defaultDatabaseService.listLegacyCollections
+export const getDatabaseHandle = defaultDatabaseService.getHandle
 export const getSharedSession = defaultDatabaseService.getSharedSession
 export const getSharedSessionRecord = defaultDatabaseService.getSharedSessionRecord
 export const compareAndSwapSharedSession = defaultDatabaseService.compareAndSwapSharedSession

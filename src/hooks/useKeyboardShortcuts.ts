@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect } from 'react'
 import { useAppStore } from '@/stores/app-store'
-import { useCollectionsStore } from '@/stores/collections-store'
+import { useLibraryStore } from '@/stores/library-store'
+import { captureCurrentResult } from '@/lib/save-capture'
 import { executeRefinement, canExecuteRefinement } from '@/lib/answer-refinements'
 
 function isInputFocused(): boolean {
@@ -22,9 +23,23 @@ export function useKeyboardShortcuts(
   omnibarRef: React.RefObject<HTMLInputElement | null>,
   onOpenCommandPalette: () => void
 ) {
-  const setCollectionsOpen = useAppStore((s) => s.setCollectionsOpen)
-  const collectionsOpen = useAppStore((s) => s.collectionsOpen)
-  const saveCurrentAnswer = useCollectionsStore((s) => s.saveCurrentAnswer)
+  const view = useAppStore((s) => s.view)
+  const setView = useAppStore((s) => s.setView)
+  // Ctrl/Cmd+S performs the quick save with the remembered default preset.
+  const saveCurrentAnswer = useCallback(() => {
+    const capture = captureCurrentResult()
+    if (!capture) return
+    const library = useLibraryStore.getState()
+    const mode = useAppStore.getState().mode
+    const preset = mode === 'search' ? 'evidence' : library.defaultPreset === 'selection' ? 'complete' : library.defaultPreset
+    void library.save({
+      kind: mode === 'research' ? 'research' : mode === 'search' ? 'search' : 'answer',
+      preset,
+      components: preset === 'custom' ? library.customComponents : undefined,
+      capture,
+      collectionIds: library.defaultCollectionIds,
+    })
+  }, [])
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -45,7 +60,7 @@ export function useKeyboardShortcuts(
         }
         if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
           e.preventDefault()
-          setCollectionsOpen(!collectionsOpen)
+          setView(view === 'library' ? 'search' : 'library')
           return
         }
         return
@@ -58,7 +73,7 @@ export function useKeyboardShortcuts(
           break
         case 'Escape':
           omnibarRef.current?.blur()
-          setCollectionsOpen(false)
+          if (view === 'library') setView('search')
           break
         case 's':
           if (!e.altKey) break
@@ -124,7 +139,7 @@ export function useKeyboardShortcuts(
         case 't': {
           if (!e.altKey) break
           e.preventDefault()
-          const targets = ['all', 'web', 'vault', 'files', 'documents', 'history'] as const
+          const targets = ['all', 'web', 'vault', 'files', 'documents', 'history', 'saved'] as const
           const current = useAppStore.getState().searchTarget
           const nextIndex = (targets.indexOf(current) + 1) % targets.length
           useAppStore.getState().setSearchTarget(targets[nextIndex])
@@ -152,15 +167,15 @@ export function useKeyboardShortcuts(
             onOpenCommandPalette()
           } else if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
             e.preventDefault()
-            setCollectionsOpen(!collectionsOpen)
+            setView(view === 'library' ? 'search' : 'library')
           }
       }
     },
     [
       omnibarRef,
       onOpenCommandPalette,
-      setCollectionsOpen,
-      collectionsOpen,
+      setView,
+      view,
       saveCurrentAnswer,
     ]
   )

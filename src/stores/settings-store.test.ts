@@ -37,6 +37,7 @@ describe('factory reset', () => {
     await useSettingsStore.getState().resetAll()
 
     expect(requests).toContainEqual({ url: '/api/queries', method: 'DELETE', ifMatch: null })
+    expect(requests).toContainEqual({ url: '/api/library?confirm=permanent', method: 'DELETE', ifMatch: null })
     expect(requests).toContainEqual({ url: '/api/session', method: 'DELETE', ifMatch: '*' })
     expect(new Set(removedKeys)).toEqual(new Set(CLIENT_STORAGE_KEYS))
     expect(reloaded).toBe(true)

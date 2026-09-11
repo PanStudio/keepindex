@@ -28,7 +28,7 @@
     "start": "bun ./cli/keepidx.ts start",
     "keepidx": "bun ./cli/keepidx.ts",
     "typecheck": "tsc -b",
-    "test": "bun test server src cli",
+    "test": "bun test server src cli shared",
     "test:corpus": "bun scripts/run-correctness-corpus.ts",
     "profile:live": "bun scripts/profile-live-queries.ts",
     "bench:models": "bun scripts/benchmark-models.ts",

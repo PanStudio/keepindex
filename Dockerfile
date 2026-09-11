@@ -29,6 +29,7 @@ COPY package.json ./
 COPY --from=dependencies /app/node_modules/hono ./node_modules/hono
 COPY --from=build /app/dist ./dist
 COPY --chown=bun:bun server ./server
+COPY --chown=bun:bun shared ./shared
 COPY --chown=bun:bun cli ./cli
 
 RUN mkdir -p /data /home/keepindex/documents \

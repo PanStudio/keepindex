@@ -1,29 +1,49 @@
-import { useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useCallback, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeKatex from 'rehype-katex'
 import remarkMath from 'remark-math'
 import { useAppStore } from '@/stores/app-store'
 import { useChatHistoryStore } from '@/stores/chat-history-store'
-import { useCollectionsStore } from '@/stores/collections-store'
 import { useJourneyStore } from '@/stores/journey-store'
+import { useLibraryStore } from '@/stores/library-store'
 import { useSessionStore } from '@/stores/session-store'
+import { useSystemStore } from '@/stores/system-store'
 import { KeyTakeaways } from '@/components/KeyTakeaways'
 import { AnswerRefinements } from '@/components/AnswerRefinements'
+import { SaveDialog } from '@/components/SaveDialog'
+import { SaveMenu } from '@/components/SaveMenu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
-import { Activity, Bookmark, Copy, Check, CheckCircle2, Loader2, Pencil, MessageSquare, Pin, PinOff } from 'lucide-react'
+import { Activity, AlertTriangle, Archive, Check, CheckCircle2, Copy, GitBranchPlus, Highlighter, Loader2, MessageSquare, Pencil, Pin, PinOff } from 'lucide-react'
 import { ThinkingVisualizer } from '@/components/ThinkingVisualizer'
 import { QueryVitals } from '@/components/QueryVitals'
 import { useSettingsStore } from '@/stores/settings-store'
 import { cn, createId } from '@/lib/utils'
 import { markdownComponents, remarkCitations } from '@/lib/markdown-components'
+import { captureCurrentResult } from '@/lib/save-capture'
+import { captureMarkdownSelection } from '@/lib/selection-markdown'
+import type { SaveCapture } from '../../shared/library-policy'
 // katex CSS imported in index.css
+
+/** Where the selected AI endpoint actually runs, never assumed local. */
+export function AiLocationLabel() {
+  const health = useSystemStore((state) => state.health)
+  const scope = health?.aiConnectionScope
+  const name = health?.aiConnectionName
+  if (!scope) return <span>Selected AI endpoint</span>
+  return (
+    <span title={scope === 'remote' ? 'Prompts and retrieved excerpts were sent to this remote endpoint.' : 'Inference ran on an endpoint on this computer.'}>
+      {scope === 'remote' ? 'Remote AI' : 'Local AI'}{name ? ` · ${name}` : ''}
+    </span>
+  )
+}
 
 function AnswerMetadataBar() {
   const sources = useAppStore((s) => s.sources)
   const localSources = useAppStore((s) => s.localSources)
+  const savedSources = useAppStore((s) => s.savedSources)
   const answer = useAppStore((s) => s.answer)
   const isLoading = useAppStore((s) => s.isLoading)
   const answerStartTime = useAppStore((s) => s.answerStartTime)
@@ -41,61 +61,54 @@ function AnswerMetadataBar() {
 
   let status: 'thinking' | 'writing' | 'done' | 'rejected' | 'unverified' = error ? 'rejected' : answerQuality ? 'done' : 'unverified'
   if (isLoading) {
-    status = sources.length > 0 || localSources.length > 0 ? 'writing' : 'thinking'
+    status = sources.length > 0 || localSources.length > 0 || savedSources.length > 0 ? 'writing' : 'thinking'
   }
 
-  const totalSources = sources.length + localSources.length
+  const totalSources = sources.length + localSources.length + savedSources.length
   const wordCount = answer.trim().split(/\s+/).filter(Boolean).length
   const timeTaken = answerStartTime && !isLoading ? Math.round((Date.now() - answerStartTime) / 1000) : null
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-      <span className="flex items-center gap-1.5">
-        <span className="size-1.5 rounded-full bg-green-500" />
-        {answerQuality?.answerMode === 'extractive' ? 'Quoted from sources' : 'Powered by your selected AI'}
-      </span>
-      <button
-        type="button"
-        onClick={scrollToSources}
-        className="hover:text-foreground transition-colors"
-      >
-        {totalSources} source{totalSources !== 1 ? 's' : ''}
-        {localSources.length > 0 && (
-          <span className="ml-1 text-emerald-600 dark:text-emerald-400 font-mono">
-            ({localSources.length} vault)
+        <span className="flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-green-500" />
+          {answerQuality?.answerMode === 'extractive' ? 'Quoted from sources' : <AiLocationLabel />}
+        </span>
+        <button type="button" onClick={scrollToSources} className="hover:text-foreground transition-colors">
+          {totalSources} source{totalSources !== 1 ? 's' : ''}
+          {localSources.length > 0 && <span className="ml-1 font-mono text-emerald-600 dark:text-emerald-400">({localSources.length} local)</span>}
+          {savedSources.length > 0 && <span className="ml-1 font-mono text-[oklch(0.52_0.15_300)] dark:text-[oklch(0.78_0.12_300)]">({savedSources.length} saved)</span>}
+        </button>
+        <span className="flex items-center gap-1.5">
+          {status === 'thinking' && <><Loader2 className="size-3 animate-spin" /> Retrieving…</>}
+          {status === 'writing' && <><Pencil className="size-3" /> Drafting · not yet checked</>}
+          {status === 'unverified' && <span>Evidence checks not run</span>}
+          {status === 'rejected' && <span className="text-destructive">Answer withheld</span>}
+          {status === 'done' && (
+            <span className="flex items-center gap-1.5" title="Citation identifiers resolve and literal checks passed. This is not proof that every claim is correct.">
+              <Check className="size-3" /> Evidence checks passed
+            </span>
+          )}
+        </span>
+        {status === 'done' && answerQuality && (
+          <span title="Share of claim sentences that carry a citation to the supplied sources. Coverage is not the same as factual support.">
+            Citations on {answerQuality.citationCoveragePct}% of claims
           </span>
         )}
-      </button>
-      <span className="flex items-center gap-1.5">
-        {status === 'thinking' && (
+        {!isLoading && answer && (
           <>
-            <Loader2 className="size-3 animate-spin" />
-            Thinking...
+            <span>{wordCount} words</span>
+            {timeTaken != null && <span>{timeTaken}s</span>}
           </>
         )}
-        {status === 'writing' && (
-          <>
-            <Pencil className="size-3" />
-            Drafting · checking citations…
-          </>
-        )}
-        {status === 'unverified' && <span>Citations not checked</span>}
-        {status === 'rejected' && <span className="text-destructive">Answer withheld</span>}
-        {status === 'done' && (
-          <>
-            <Check className="size-3" />
-            Done
-          </>
-        )}
-      </span>
-      {!isLoading && answer && (
-        <>
-          <span>{wordCount} words</span>
-          {timeTaken != null && <span>{timeTaken}s</span>}
-        </>
-      )}
       </div>
+      {!!answerQuality?.priorAnswerOnlyClaims && (
+        <p className="flex items-start gap-1.5 rounded-lg border border-[oklch(0.68_0.13_75/0.35)] bg-[oklch(0.68_0.13_75/0.06)] px-2.5 py-1.5 text-[11px]">
+          <AlertTriangle className="mt-0.5 size-3 shrink-0 text-[oklch(0.68_0.13_75)]" />
+          {answerQuality.note}
+        </p>
+      )}
       <QueryVitals metrics={answerMetrics} quality={answerQuality} />
     </div>
   )
@@ -106,20 +119,15 @@ function AnswerHeaderActions() {
   const query = useAppStore((s) => s.query)
   const mode = useAppStore((s) => s.mode)
   const isLoading = useAppStore((s) => s.isLoading)
+  const error = useAppStore((s) => s.error)
   const setMode = useAppStore((s) => s.setMode)
   const pinnedResult = useAppStore((s) => s.pinnedResult)
   const pinCurrentResult = useAppStore((s) => s.pinCurrentResult)
   const clearPinnedResult = useAppStore((s) => s.clearPinnedResult)
-  const saveCurrentAnswer = useCollectionsStore((s) => s.saveCurrentAnswer)
-  const isCurrentSaved = useCollectionsStore((s) => s.isCurrentSaved)
+  const versionTarget = useAppStore((s) => s.versionTarget)
+  const setVersionTarget = useAppStore((s) => s.setVersionTarget)
+  const addVersionFromCapture = useLibraryStore((s) => s.addVersionFromCapture)
   const [copySuccess, setCopySuccess] = useState(false)
-  const [saveNotification, setSaveNotification] = useState(false)
-
-  const handleSave = () => {
-    if (!saveCurrentAnswer()) return
-    setSaveNotification(true)
-    setTimeout(() => setSaveNotification(false), 2500)
-  }
 
   const handleCopy = () => {
     if (!answer) return
@@ -153,64 +161,36 @@ function AnswerHeaderActions() {
     setMode('chat')
   }
 
-  const saved = isCurrentSaved()
-  const canSave = !!query && !!answer && !isLoading
-  const canCopy = !!answer && !isLoading
-  const canDiscuss = !!answer && mode === 'ai' && !isLoading
-  const canPin = mode === 'ai' && !!answer && !isLoading
+  const complete = !!query && !!answer && !isLoading && !error
+  const canDiscuss = complete && mode === 'ai'
+  const canPin = complete && mode === 'ai'
   const isPinned = pinnedResult != null && pinnedResult.mode === 'ai' && pinnedResult.query === query && pinnedResult.answer === answer
 
-  const handlePinToggle = () => {
-    if (isPinned) clearPinnedResult()
-    else pinCurrentResult()
-  }
-
   return (
-    <div className="flex items-center gap-1 relative">
-      <AnimatePresence>
-        {saveNotification && (
-          <motion.span
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="absolute -top-10 left-1/2 -translate-x-1/2 text-xs bg-primary text-primary-foreground px-3 py-1.5 rounded-md shadow-lg z-10"
-          >
-            Saved to collection
-          </motion.span>
-        )}
-      </AnimatePresence>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        onClick={handleSave}
-        disabled={!canSave}
-        title={saved ? 'Already saved' : 'Save to collection'}
-        className={cn(saved && 'text-primary')}
-      >
-        <Bookmark
-          className={cn('size-4', saved && 'fill-current')}
-        />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        onClick={handleCopy}
-        disabled={!canCopy}
-        title="Copy answer"
-      >
-        {copySuccess ? (
-          <Check className="size-4 text-primary" />
-        ) : (
-          <Copy className="size-4" />
-        )}
+    <div className="flex flex-wrap items-center gap-1">
+      {versionTarget && complete && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 gap-1.5 text-xs"
+          title="Keeps the earlier saved version unchanged"
+          onClick={() => {
+            const capture = captureCurrentResult()
+            if (!capture) return
+            void addVersionFromCapture(versionTarget.itemId, { capture, preset: 'complete' }).then((outcome) => {
+              if (outcome.status === 'saved') setVersionTarget(null)
+            })
+          }}
+        >
+          <GitBranchPlus className="size-3.5" /> Add as new version of “{versionTarget.title.slice(0, 32)}”
+        </Button>
+      )}
+      <SaveMenu kind="answer" captureFactory={() => captureCurrentResult()} disabled={!complete} />
+      <Button variant="ghost" size="icon-xs" onClick={handleCopy} disabled={!complete} title="Copy answer" aria-label="Copy answer">
+        {copySuccess ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
       </Button>
       {canDiscuss && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={handleDiscussInChat}
-          title="Discuss this answer in chat"
-        >
+        <Button variant="ghost" size="icon-xs" onClick={handleDiscussInChat} title="Discuss this answer in chat" aria-label="Discuss this answer in chat">
           <MessageSquare className="size-4" />
         </Button>
       )}
@@ -218,8 +198,9 @@ function AnswerHeaderActions() {
         <Button
           variant="ghost"
           size="icon-xs"
-          onClick={handlePinToggle}
+          onClick={() => (isPinned ? clearPinnedResult() : pinCurrentResult())}
           title={isPinned ? 'Unpin' : 'Pin this answer'}
+          aria-label={isPinned ? 'Unpin answer' : 'Pin answer'}
           className={cn(isPinned && 'text-primary')}
         >
           {isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
@@ -229,27 +210,32 @@ function AnswerHeaderActions() {
   )
 }
 
+/** Resolves [n], [Ln], and [Sn] against the current pack. */
+export function openCitation(raw: string, packs: {
+  web: ReturnType<typeof useAppStore.getState>['sources']
+  local: ReturnType<typeof useAppStore.getState>['localSources']
+  saved: ReturnType<typeof useAppStore.getState>['savedSources']
+}) {
+  const { setSourcePreview } = useAppStore.getState()
+  const namespace = raw[0] === 'L' || raw[0] === 'S' ? raw[0] : ''
+  const n = parseInt(namespace ? raw.slice(1) : raw, 10)
+  if (!Number.isFinite(n) || n < 1 || n > 99) return
+  const index = n - 1
+  if (namespace === 'L') {
+    if (index < packs.local.length) setSourcePreview({ type: 'local', index, source: packs.local[index] })
+  } else if (namespace === 'S') {
+    if (index < packs.saved.length) setSourcePreview({ type: 'saved', index, source: packs.saved[index] })
+  } else if (index < packs.web.length) {
+    setSourcePreview({ type: 'web', index, source: packs.web[index] })
+  }
+}
+
 function handleCitationClick(e: React.MouseEvent) {
   const target = (e.target as HTMLElement).closest('[data-citation]')
-  if (!target) return
-  const raw = target.getAttribute('data-citation')
+  const raw = target?.getAttribute('data-citation')
   if (!raw) return
-
-  const { sources, localSources, setSourcePreview } = useAppStore.getState()
-
-  if (raw.startsWith('L')) {
-    const n = parseInt(raw.slice(1), 10)
-    if (n < 1 || n > 99) return
-    const index = n - 1
-    if (index >= localSources.length) return
-    setSourcePreview({ type: 'local', index, source: localSources[index] })
-  } else {
-    const n = parseInt(raw, 10)
-    if (n < 1 || n > 99) return
-    const index = n - 1
-    if (index >= sources.length) return
-    setSourcePreview({ type: 'web', index, source: sources[index] })
-  }
+  const { sources, localSources, savedSources } = useAppStore.getState()
+  openCitation(raw, { web: sources, local: localSources, saved: savedSources })
 }
 
 const PHASE_LABELS: Record<string, string> = {
@@ -259,6 +245,7 @@ const PHASE_LABELS: Record<string, string> = {
   knowledge_load: 'Local index ready',
   query_planning: 'Retrieval plan ready',
   local_retrieval: 'Local knowledge searched',
+  saved_retrieval: 'Collections searched',
   embedding_rerank: 'Local evidence embedding-reranked',
   history_retrieval: 'Private history searched',
   web_retrieval: 'Web search completed',
@@ -301,6 +288,44 @@ function RetrievalProgress() {
   )
 }
 
+/**
+ * A withheld draft is never shown or reused automatically. Keeping it is a
+ * separate, explicit action; it is stored as a labelled failed draft and
+ * excluded from recall.
+ */
+function WithheldDraftNotice({ message }: { message: string }) {
+  const withheldDraft = useAppStore((state) => state.withheldDraft)
+  const save = useLibraryStore((state) => state.save)
+  const [outcome, setOutcome] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="space-y-2 rounded-xl border border-destructive/25 bg-destructive/[0.04] p-3" role="alert">
+      <p className="text-sm text-destructive">{message}</p>
+      {withheldDraft && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1.5 text-[11px]"
+            disabled={busy || outcome != null}
+            onClick={async () => {
+              const capture = captureCurrentResult({ failedDraft: { requestId: withheldDraft.requestId, question: withheldDraft.query, mode: withheldDraft.mode } })
+              if (!capture) return
+              setBusy(true)
+              const result = await save({ kind: withheldDraft.mode === 'research' ? 'research' : 'answer', preset: 'prose', capture, tags: ['failed-draft'] })
+              setBusy(false)
+              setOutcome(result.status === 'failed' ? result.message : 'Kept as a failed draft. It is labelled and never used as evidence.')
+            }}
+          >
+            {busy ? <Loader2 className="size-3 animate-spin" /> : <Archive className="size-3" />} Keep withheld draft (labelled as failed)
+          </Button>
+          <span>{outcome ?? 'Optional. The draft stays out of answers, follow-ups, and recall.'}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AnswerPanel() {
   const answer = useAppStore((s) => s.answer)
   const thinking = useAppStore((s) => s.thinking)
@@ -310,14 +335,16 @@ export function AnswerPanel() {
   const mode = useAppStore((s) => s.mode)
   const showThinking = useSettingsStore((s) => s.showThinking)
   const answerProgress = useAppStore((s) => s.answerProgress)
+  const proseRef = useRef<HTMLDivElement>(null)
+  const [selectionCapture, setSelectionCapture] = useState<SaveCapture['selection'] | null>(null)
+  const [selectionDialog, setSelectionDialog] = useState(false)
 
-  if (error && mode === 'ai') {
-    return (
-      <p className="text-sm text-destructive">
-        {error}
-      </p>
-    )
-  }
+  const updateSelection = useCallback(() => {
+    if (isLoading) return
+    setSelectionCapture(captureMarkdownSelection(proseRef.current, useAppStore.getState().answer))
+  }, [isLoading])
+
+  if (error && mode === 'ai') return <WithheldDraftNotice message={error} />
 
   if (isLoading && !answer && !thinking) {
     return (
@@ -335,49 +362,49 @@ export function AnswerPanel() {
   }
 
   if (!answer && !thinking) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        Ask a question to get a grounded AI answer with citations.
-      </p>
-    )
+    return <p className="text-muted-foreground text-sm">Ask a question to get a grounded AI answer with citations.</p>
   }
 
   return (
     <div className="space-y-4">
-      {showThinking && (thinking || isThinking) && (
-        <ThinkingVisualizer thinking={thinking} isThinking={isThinking} />
-      )}
+      {showThinking && (thinking || isThinking) && <ThinkingVisualizer thinking={thinking} isThinking={isThinking} />}
       {answer && (
-        <div
-          className="prose prose-sm dark:prose-invert max-w-none"
-          onClick={handleCitationClick}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              const target = (e.target as HTMLElement).closest('[data-citation]')
-              if (target) {
-                e.preventDefault()
-                ;(target as HTMLElement).click()
-              }
-            }
-          }}
-          role="application"
-        >
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm, remarkMath, remarkCitations]}
-            rehypePlugins={[rehypeKatex]}
-            components={markdownComponents}
-          >
-            {answer}
-          </ReactMarkdown>
-          {isLoading && (
-            <span
-              className="inline-block ml-0.5 align-middle text-primary"
-              style={{ animation: 'blink 1s step-end infinite' }}
-              aria-hidden
-            >
-              ▊
-            </span>
+        <div className="relative">
+          {selectionCapture && !isLoading && (
+            <div className="sticky top-2 z-10 mb-2 flex justify-end">
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 rounded-full text-xs shadow-md"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setSelectionDialog(true)}
+              >
+                <Highlighter className="size-3.5" /> Save selected passage{selectionCapture.partial ? ' (whole paragraphs)' : ''}
+              </Button>
+            </div>
           )}
+          <div
+            ref={proseRef}
+            className="prose prose-sm dark:prose-invert max-w-none"
+            onClick={handleCitationClick}
+            onMouseUp={updateSelection}
+            onKeyUp={(e) => {
+              updateSelection()
+              if (e.key === 'Enter' || e.key === ' ') {
+                const target = (e.target as HTMLElement).closest('[data-citation]')
+                if (target) {
+                  e.preventDefault()
+                  ;(target as HTMLElement).click()
+                }
+              }
+            }}
+          >
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath, remarkCitations]} rehypePlugins={[rehypeKatex]} components={markdownComponents}>
+              {answer}
+            </ReactMarkdown>
+            {isLoading && (
+              <span className="inline-block ml-0.5 align-middle text-primary" style={{ animation: 'blink 1s step-end infinite' }} aria-hidden>▊</span>
+            )}
+          </div>
         </div>
       )}
       {answer && !isLoading && (
@@ -386,6 +413,13 @@ export function AnswerPanel() {
           {mode === 'ai' && <AnswerRefinements mode="ai" />}
         </>
       )}
+      <SaveDialog
+        open={selectionDialog}
+        onClose={() => setSelectionDialog(false)}
+        kind="passage"
+        initialPreset="selection"
+        captureFactory={() => captureCurrentResult({ selection: selectionCapture ?? undefined })}
+      />
     </div>
   )
 }

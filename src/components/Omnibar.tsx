@@ -29,6 +29,7 @@ import { useKnowledgeStore } from '@/stores/knowledge-store'
 import { useSessionStore } from '@/stores/session-store'
 import { parseSlashCommand, tryEvaluateMathExpression } from '@/lib/classify-intent'
 import { rankHistorySuggestions } from '@/lib/history-suggestions'
+import { CollectionsScopeControl } from '@/components/CollectionsScopeControl'
 import { cn } from '@/lib/utils'
 
 const QUERY_MAX_LENGTH = 1000
@@ -244,6 +245,7 @@ export const Omnibar = forwardRef<HTMLInputElement, OmnibarProps>(function Omnib
               <X className="size-3.5" />
             </button>
           )}
+          <CollectionsScopeControl compact={compact} />
           <button
             type="button"
             onClick={() => {

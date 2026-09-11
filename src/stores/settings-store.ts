@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ComputeProfile } from '@/lib/query-impact'
-import { collectionMutationQueue, sessionMutationQueue } from '@/lib/mutation-queue'
+import { sessionMutationQueue } from '@/lib/mutation-queue'
 import { clearKeepIndexClientStorage, KEEPINDEX_STORAGE_KEYS } from '@/lib/storage-contract'
 
 export const DEFAULT_MODEL = ''
@@ -152,12 +152,9 @@ export const useSettingsStore = create<SettingsState>()(
           // Drain queued saves before deleting their backing rows, then verify
           // every reset response. A failed server delete must not be disguised
           // by clearing the browser and reloading anyway.
-          await Promise.all([
-            collectionMutationQueue.runAfterPending(async () => undefined),
-            sessionMutationQueue.runAfterPending(async () => undefined),
-          ])
+          await sessionMutationQueue.runAfterPending(async () => undefined)
           const resetRequests: Array<[string, RequestInit]> = [
-            ['/api/collections', { method: 'DELETE' }],
+            ['/api/library?confirm=permanent', { method: 'DELETE' }],
             ['/api/history', { method: 'DELETE' }],
             ['/api/session', { method: 'DELETE', headers: { 'If-Match': '*' } }],
             ['/api/knowledge/clear', { method: 'POST' }],
