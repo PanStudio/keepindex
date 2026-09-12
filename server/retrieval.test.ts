@@ -230,6 +230,14 @@ describe('ranking signals', () => {
     ])
   })
 
+  it('keeps a named private subject when a mixed question also asks about a public RFC', () => {
+    const queries = deriveLocalRetrievalQueries('What port does my Cedar Gateway listen on and what changed in its latest release? Separately, under RFC 6585 is Retry-After required with 429? Cite both sources.')
+    expect(queries[0]).toBe('Cedar Gateway')
+    expect(queries.some((query) => query.includes('RFC 6585'))).toBe(true)
+    expect(queries).toHaveLength(3)
+    expect(queries.some((query) => /Cite both/.test(query))).toBe(false)
+  })
+
   it('extracts quoted titles, repository handles, versions, and HTTP status anchors', () => {
     const variants = deriveRankingQueries(
       'Compare "Building effective agents" with iowarp/clio-coder and Bun 1.3.10. Is Retry-After required for 429 under RFC 9110?'
@@ -1061,3 +1069,7 @@ describe('named project release retrieval', () => {
   expect(projectReleaseSubject('clio-coder v0.3.1 release notes')).toBeNull()
   expect(projectReleaseSubject('latest clio-coder release as of 2026-08-24')).toBeNull()
  })
+
+it('does not turn a later HTTP header question into the private project release subject', () => {
+  expect(projectReleaseSubject('What port does my Cedar Gateway listen on and what changed in its latest release? Separately, under RFC 6585 is Retry-After required with 429?')).toBeNull()
+})

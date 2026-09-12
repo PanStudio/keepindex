@@ -1,3 +1,5 @@
+import { ConversationHistory } from '@/components/ConversationHistory'
+import { IntelligenceChoice } from '@/components/IntelligenceSettings'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import {
@@ -45,6 +47,7 @@ export function BentoLayout() {
   const isResearching = useAppStore((state) => state.isResearching)
   const isChatStreaming = useAppStore((state) => state.isChatStreaming)
 
+  const intelligence = useAppStore((state) => state.intelligenceDecision)
   const sourceCount = mode === 'research'
     ? researchSources.web.length + researchSources.local.length
     : mode === 'search'
@@ -68,6 +71,7 @@ export function BentoLayout() {
       className="mx-auto w-full max-w-[1500px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12"
     >
       <ErrorBanner />
+      <ConversationHistory />
 
       <header className="result-mast mb-8 border-b border-border/70 pb-7">
         <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -77,6 +81,7 @@ export function BentoLayout() {
           </span>
           <span className="h-3 w-px bg-border" aria-hidden />
           <span className="font-mono text-[10px] uppercase tracking-[0.13em] text-muted-foreground">{modeMeta.detail}</span>
+          {intelligence && <span title={intelligence.reason} className="font-mono text-[10px] text-muted-foreground">{intelligence.tier} · {intelligence.model}{intelligence.thinking ? ' · thinking' : ''}</span>}
           {isBusy && <span className="stream-status ml-auto"><span /> live</span>}
         </div>
         <h2 className="result-query max-w-5xl text-balance text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl lg:text-5xl">
@@ -257,11 +262,13 @@ function SectionHeading({ label, actions }: { label: string; actions?: React.Rea
 
 function FollowUpDock() {
   const [value, setValue] = useState('')
+  const continueConversation = useAppStore((state) => state.continueConversation)
+  const isLoading = useAppStore((state) => state.isLoading)
+  const error = useAppStore((state) => state.error)
   const mode = useAppStore((state) => state.mode)
   const query = useAppStore((state) => state.query)
+  const topic = useAppStore((state) => state.conversationTurns[0]?.query || state.query)
   const activeRetrievalQuery = useAppStore((state) => state.activeRetrievalQuery)
-  const answer = useAppStore((state) => state.answer)
-  const researchReport = useAppStore((state) => state.researchReport)
   const searchResults = useAppStore((state) => state.searchResults)
   const isChatStreaming = useAppStore((state) => state.isChatStreaming)
   const isResearching = useAppStore((state) => state.isResearching)
@@ -289,53 +296,55 @@ function FollowUpDock() {
       return
     }
 
-    const contextAnswer = mode === 'research' ? researchReport : answer
-    const priorKind = mode === 'research' ? 'research report' : 'answer'
-    setMode('ai')
-    void streamAnswer(followUp, {
-      handoffContext: contextAnswer.trim()
-        ? `Follow-up from prior ${priorKind}.\nOriginal question: ${query}\nPrevious ${priorKind}: ${contextAnswer.slice(0, 2800)}`
-        : `Follow-up from prior question: ${query}`,
-      retrievalQuery: extendRetrievalContext(activeRetrievalQuery || query, followUp),
-    })
+    void continueConversation(followUp)
   }
 
   const deepen = () => {
-    if (!query || isResearching) return
-    const context = mode === 'research' ? researchReport : answer
-    setMode('research')
-    void startResearch(query, {
-      handoffContext: context ? `Deepen this prior answer without repeating it:\n${context.slice(0, 2800)}` : undefined,
-      retrievalQuery: activeRetrievalQuery || query,
-    })
+    if (!query || isResearching || isLoading || error) return
+    if (mode === 'search') {
+      setMode('research')
+      void startResearch(query, { retrievalQuery: activeRetrievalQuery || query })
+    } else {
+      void continueConversation('Explore this topic in more depth, compare the evidence, and explain the open questions.', 'research')
+    }
   }
 
   return (
     <div className="follow-up-dock sticky bottom-4 z-20 mx-auto mt-12 max-w-4xl rounded-2xl border border-border/75 bg-card/90 p-2 shadow-[0_18px_70px_-28px_oklch(0.1_0.03_250/0.65)] backdrop-blur-2xl">
+      <div className="mb-1 flex items-center justify-between gap-3 px-3 pt-1">
+        <p title={topic} className="truncate text-[11px] text-muted-foreground"><span className="font-medium text-foreground">Continue on</span> {topic}</p>
+        <IntelligenceChoice />
+      </div>
       <div className="flex items-center gap-2">
         <MessageCircle className="ml-2 size-4 shrink-0 text-primary" />
-        <input
+        <textarea
+          rows={1}
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setValue(event.target.value)
+            event.target.style.height = 'auto'
+            event.target.style.height = `${Math.min(event.target.scrollHeight, 144)}px`
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
               submitFollowUp()
             }
           }}
-          placeholder={mode === 'chat' ? 'Continue the thread...' : 'Ask a follow-up...'}
-          className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          disabled={isChatStreaming}
+          aria-label="Follow-up question"
+          placeholder={mode === 'chat' ? 'Continue the thread...' : 'Go further, ask why, or challenge this answer…'}
+          className="min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-sm outline-none placeholder:text-muted-foreground"
+          disabled={isChatStreaming || isLoading || isResearching || !!error}
         />
         {(mode === 'ai' || mode === 'search') && (
-          <button type="button" onClick={deepen} disabled={isResearching} className="hidden items-center gap-1.5 rounded-full border border-border/70 px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50 sm:inline-flex">
+          <button type="button" onClick={deepen} disabled={isResearching || isLoading || !!error} className="hidden items-center gap-1.5 rounded-full border border-border/70 px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50 sm:inline-flex">
             <Compass className="size-3.5" /> Deepen research
           </button>
         )}
         <button
           type="button"
           onClick={submitFollowUp}
-          disabled={!value.trim() || isChatStreaming}
+          disabled={!value.trim() || isChatStreaming || isLoading || isResearching || !!error}
           className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-35"
           aria-label="Send follow-up"
         >

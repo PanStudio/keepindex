@@ -420,7 +420,7 @@ describe('research evidence pack', () => {
           })
         }
 
-        synthesisPrompt = body.messages?.[0]?.content ?? ''
+        synthesisPrompt = body.messages?.map((message) => message.content ?? '').join('\n') ?? ''
         return new Response(
           [`data: ${JSON.stringify({ choices: [{ delta: { content: reportBody } }] })}`, '', 'data: [DONE]', ''].join('\n'),
           { status: 200, headers: { 'Content-Type': 'text/event-stream' } }

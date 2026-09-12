@@ -1,3 +1,4 @@
+import type { IntelligenceDecision } from '../../shared/intelligence'
 import { create } from 'zustand'
 import { useSessionStore } from './session-store'
 import { useSettingsStore } from './settings-store'
@@ -137,6 +138,7 @@ export type AnswerProgress = {
 }
 
 type AnswerStreamEvent =
+  | RequestEvent<'intelligence', IntelligenceDecision>
   | RequestEvent<'error', string>
   | RequestEvent<'progress', AnswerProgress>
   | RequestEvent<'sources', { web?: Source[]; local?: KnowledgeSource[]; saved?: SavedSource[] }>
@@ -148,6 +150,7 @@ type AnswerStreamEvent =
   | RequestEvent<'done', { grounded?: boolean; model?: string }>
 
 type ChatStreamEvent =
+  | RequestEvent<'intelligence', IntelligenceDecision>
   | RequestEvent<'error', string>
   | RequestEvent<'thinking_delta', string>
   | RequestEvent<'delta', string>
@@ -155,6 +158,7 @@ type ChatStreamEvent =
   | RequestEvent<'done'>
 
 type ResearchStreamEvent =
+  | RequestEvent<'intelligence', IntelligenceDecision>
   | RequestEvent<'error', string>
   | RequestEvent<'plan', { subQuestions?: string[] }>
   | RequestEvent<'searching' | 'reading' | 'search_results' | 'analyzing' | 'analysis' | 'gap_fill' | 'synthesizing' | 'warning' | 'done'>
@@ -178,6 +182,7 @@ export type PinnedResult = {
 }
 
 export interface QueryContextOptions {
+  continueConversation?: boolean
   handoffContext?: string
   retrievalQuery?: string
 }
@@ -269,6 +274,9 @@ function buildJourneyContext(query: string, mode: Mode): string {
 }
 
 interface AppState {
+  intelligenceDecision: IntelligenceDecision | null
+  conversationTurns: Array<{ requestId: string; query: string; answer: string; mode: 'ai' | 'research'; sources: { web: Source[]; local: KnowledgeSource[]; saved: SavedSource[] } }>
+  continueConversation: (query: string, mode?: 'ai' | 'research') => Promise<void>
   mode: Mode
   modeManuallySet: boolean
   modeJustSwitched: Mode | null
@@ -405,6 +413,21 @@ export const useAppStore = create<AppState>()((set, get) => ({
   chatMessages: [],
   focusMode: 'all',
   searchTarget: 'all',
+  intelligenceDecision: null,
+  conversationTurns: [],
+  continueConversation: async (query, nextMode = 'ai') => {
+    if (get().isLoading || get().isResearching || get().error || get().withheldDraft) return
+    const research = get().mode === 'research'
+    const requestId = research ? get().researchRequestId : get().answerRequestId
+    const answer = research ? get().researchReport : get().answer
+    if (!requestId || !answer.trim()) return
+    const turn = { requestId, query: get().query, answer, mode: research ? 'research' as const : 'ai' as const, sources: research ? { ...get().researchSources, saved: get().researchSources.saved ?? [] } : { web: get().sources, local: get().localSources, saved: get().savedSources } }
+    const previous = get().conversationTurns.filter((item) => item.requestId !== requestId)
+    const turns = [...previous, turn]
+    set({ conversationTurns: turns.length > 8 ? [turns[0], ...turns.slice(-7)] : turns, mode: nextMode })
+    if (nextMode === 'research') await get().startResearch(query, { continueConversation: true })
+    else await get().streamAnswer(query, { continueConversation: true })
+  },
   semanticSearch: true,
   searchMeta: null,
   savedSources: [],
@@ -498,8 +521,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const handoffContext = normalizeContextHint(options?.handoffContext)
     const retrievalQuery = normalizeQuery(options?.retrievalQuery ?? '')
     const selectedModel = useSettingsStore.getState().selectedModel
+    const conversationTurns = options?.continueConversation ? get().conversationTurns : []
 
     set({
+      conversationTurns, intelligenceDecision: null,
       query: truncated,
       activeRetrievalQuery: retrievalQuery || truncated,
       isLoading: true,
@@ -540,6 +565,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
           handoffContext: handoffContext || undefined,
           requestId,
           model: selectedModel,
+          intelligence: useSettingsStore.getState().intelligenceChoice,
+          conversationIds: conversationTurns.map((turn) => turn.requestId),
           library: get().libraryScope,
           collectionIds: get().collectionScope,
         }),
@@ -559,7 +586,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
             set({ answer: '', isLoading: false, isThinking: false, relatedQuestionsLoading: false, ...setError(payload.data ?? 'Something went wrong.') })
             return false
           }
-          if (payload.type === 'progress') {
+          if (payload.type === 'intelligence') {
+            set({ intelligenceDecision: payload.data ?? null })
+          } else if (payload.type === 'progress') {
             if (payload.data) {
               set((state) => ({ answerProgress: [...state.answerProgress, payload.data!].slice(-12) }))
             }
@@ -847,7 +876,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const res = await fetch('/api/chat/conversation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: llmMessages, journeyContext, requestId, model: selectedModel, focus }),
+        body: JSON.stringify({ messages: llmMessages, journeyContext, requestId, model: selectedModel, focus, intelligence: useSettingsStore.getState().intelligenceChoice }),
         signal,
       })
       if (!res.ok || !res.body) throw new Error('Chat request failed')
@@ -862,6 +891,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         onEvent: (payload) => {
           if (payload.requestId && payload.requestId !== requestId) return
           if (!isCurrentGeneration('chat', generation)) return false
+          if (payload.type === 'intelligence') set({ intelligenceDecision: payload.data ?? null })
           if (payload.type === 'error') {
             receivedTerminalError = true
             set((s) => {
@@ -1228,8 +1258,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const handoffContext = normalizeContextHint(options?.handoffContext)
     const retrievalQuery = normalizeQuery(options?.retrievalQuery ?? '')
     const selectedModel = useSettingsStore.getState().selectedModel
+    const conversationTurns = options?.continueConversation ? get().conversationTurns : []
 
     set({
+      conversationTurns, intelligenceDecision: null,
       query: truncated,
       activeRetrievalQuery: retrievalQuery || truncated,
       isResearching: true,
@@ -1267,6 +1299,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
           handoffContext: handoffContext || undefined,
           requestId,
           model: selectedModel,
+          intelligence: useSettingsStore.getState().intelligenceChoice,
+          conversationIds: conversationTurns.map((turn) => turn.requestId),
           library: get().libraryScope,
           collectionIds: get().collectionScope,
         }),
@@ -1305,6 +1339,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
               set((s) => ({
                 researchSteps: [...s.researchSteps, { type: payload.type, data: payload.data, timestamp: ts }],
               }))
+              break
+            case 'intelligence':
+              set({ intelligenceDecision: payload.data ?? null })
               break
             case 'sources':
               set({ researchSources: { web: payload.data?.web ?? [], local: payload.data?.local ?? [], saved: payload.data?.saved ?? [] } })

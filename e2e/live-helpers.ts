@@ -9,7 +9,14 @@ mkdirSync(SCREENSHOT_DIR, { recursive: true })
 
 /** Append one structured line for later assembly into the validation doc. */
 export function log(entry: Record<string, unknown>): void {
-  appendFileSync(LOG_PATH, JSON.stringify({ t: new Date().toISOString(), ...entry }) + '\n')
+  const sourceSummary = entry.sources as { web?: unknown[]; local?: unknown[]; saved?: unknown[] } | undefined
+  const publicEntry = sourceSummary ? { ...entry, sources: { webCount: sourceSummary.web?.length ?? 0, localCount: sourceSummary.local?.length ?? 0, savedCount: sourceSummary.saved?.length ?? 0 } } : entry
+  const sanitized = JSON.parse(JSON.stringify(publicEntry, (key, value) => {
+    // Published validation must not copy unrelated private local excerpts.
+    if (key === 'content' || key === 'filePath' || key === 'thinking' || key === 'reasoning') return undefined
+    return value
+  }))
+  appendFileSync(LOG_PATH, JSON.stringify({ t: new Date().toISOString(), ...sanitized }) + '\n')
 }
 
 export async function shot(page: Page, name: string): Promise<void> {
@@ -43,7 +50,7 @@ export async function waitForAnswerSettled(page: Page, timeoutMs = 240_000): Pro
 
 export type DirectAskResult = {
   answer: string
-  status: 'done' | 'error'
+  status: 'done' | 'withheld' | 'error' | 'incomplete'
   errorMessage?: string
   sources: { web: unknown[]; local: unknown[]; saved: unknown[] }
   quality?: unknown
@@ -76,7 +83,7 @@ export async function askDirect(
     const decoder = new TextDecoder()
     let buffer = ''
     let answer = ''
-    let status: 'done' | 'error' = 'done'
+    let status: DirectAskResult['status'] = 'incomplete'
     let errorMessage: string | undefined
     const sources: DirectAskResult['sources'] = { web: [], local: [], saved: [] }
     let quality: unknown
@@ -105,6 +112,7 @@ export async function askDirect(
           sources.saved = d.saved ?? []
         } else if (payload.type === 'quality') quality = payload.data
         else if (payload.type === 'metrics') metrics = payload.data
+        else if (payload.type === 'done' && status !== 'error') status = (payload.data as { grounded?: boolean })?.grounded === false ? 'withheld' : 'done'
         else if (payload.type === 'error') {
           status = 'error'
           errorMessage = typeof payload.data === 'string' ? payload.data : JSON.stringify(payload.data)
@@ -115,6 +123,16 @@ export async function askDirect(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * The dialog's inline status and the global toast both announce a save.
+ * Select the dismissible toast so Playwright never resolves two live regions.
+ */
+export function savedToast(page: Page) {
+  return page.getByRole('status')
+    .filter({ has: page.getByRole('button', { name: 'Dismiss', exact: true }) })
+    .filter({ hasText: /^Saved to Collections/ })
 }
 
 export function journeyAskBody(query: string, extra: Record<string, unknown> = {}): Record<string, unknown> {

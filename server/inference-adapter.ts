@@ -237,9 +237,9 @@ function ollamaChatPayload(request: InferenceChatRequest): Record<string, unknow
     model: request.model,
     messages: request.messages,
     stream: request.stream,
-    // Keep native private reasoning out of browser streams and persisted state.
-    // This is set even when a caller omitted llama.cpp's template-specific flag.
-    think: false,
+    // Deep requests can use native reasoning; normalization below still keeps
+    // the private reasoning field out of browser streams and persisted state.
+    think: request.chatTemplateKwargs?.enable_thinking === true,
     ...(Object.keys(options).length > 0 ? { options } : {}),
   }
 }

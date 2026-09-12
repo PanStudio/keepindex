@@ -11,6 +11,20 @@ describe('citation support beyond identifier coverage', () => {
   it('accepts supported identifiers, dates, and combined citations', () => {
     expect(unsupportedEvidenceLiterals(['Version v0.4.7 was published 2026-09-11 and adds `extensions run` [1, L1].'], ['tag_name: v0.4.7; published_at: 2026-09-11'], ['extensions run'])).toEqual([])
   })
+  it('allows the question cutoff only when explicitly restated as framing', () => {
+    const query = 'As of 2026-08-28, what is the latest release?'
+    const evidence = ['Version 1.4.0 was published 2026-08-20.']
+    expect(unsupportedEvidenceLiterals(['As of 2026-08-28, version 1.4.0 is latest [1].'], evidence, [], [], query)).toEqual([])
+    expect(unsupportedEvidenceLiterals(['It was published 2026-08-28 [1].'], evidence, [], [], query)).toEqual(['2026-08-28'])
+    expect(unsupportedEvidenceLiterals(['As of 2026-08-29, version 1.4.0 is latest [1].'], evidence, [], [], query)).toEqual(['2026-08-29'])
+  })
+  it('checks full publication timestamps instead of skipping the date before T', () => {
+    const evidence = ['published_at: 2026-09-11T01:25:03Z']
+    expect(unsupportedEvidenceLiterals(['Published 2025-01-15T01:15:27Z [1].'], evidence, [])).toEqual(['2025-01-15T01:15:27Z'])
+    expect(unsupportedEvidenceLiterals(['Published 2026-09-11T01:15:27Z [1].'], evidence, [])).toEqual(['2026-09-11T01:15:27Z'])
+    expect(unsupportedEvidenceLiterals(['Published 2026-09-11T01:25:03Z [1].'], evidence, [])).toEqual([])
+    expect(unsupportedEvidenceLiterals(['Published 2026-09-11 [1].'], evidence, [])).toEqual([])
+  })
   it('rejects a latest-release answer that ignores the available current version', () => {
     const sources = [{ snippet: 'Live GitHub release record: tag_name: v2.8.1; published_at: 2026-09-11' }]
     expect(liveReleaseMismatch('latest widget-tool release', 'Latest version is 1.0.0 [1].', sources)).toContain('2.8.1')

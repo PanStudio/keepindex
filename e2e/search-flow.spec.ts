@@ -13,7 +13,28 @@ test.describe('unified search flow', () => {
     await omnibar.press('Enter')
     await waitForText(page, 'Mock AI answer')
     await expect(page.getByText('Follow-up 1?')).toBeVisible()
-    await expect(page.getByText('Grounded answer')).toBeVisible()
+    await expect(page.getByText('Evidence checks passed')).toBeVisible()
+  })
+
+  test('follow-ups retain the conversation and earlier citation targets', async ({ page }) => {
+    const requests: Array<Record<string, unknown>> = []
+    page.on('request', (request) => {
+      if (/^\/api\/ask(?:\/stream)?$/.test(new URL(request.url()).pathname) && request.method() === 'POST') requests.push(request.postDataJSON())
+    })
+    const omnibar = page.getByPlaceholder('Ask anything... search web + vault')
+    await omnibar.fill('How does Cedar Gateway work?')
+    await omnibar.press('Enter')
+    await expect(page.getByText('Evidence checks passed')).toBeVisible()
+    await page.getByRole('textbox', { name: 'Follow-up question' }).fill('What about retries?')
+    await page.getByRole('button', { name: 'Send follow-up' }).click()
+    const history = page.getByRole('region', { name: 'Earlier in this conversation' })
+    await expect(history).toBeVisible()
+    await history.locator('summary').click()
+    await history.locator('[data-citation]').first().click()
+    await expect(page.getByRole('dialog', { name: 'Source preview' })).toContainText('Original source')
+    expect(requests[1].query).toBe('What about retries?')
+    expect(requests[1].conversationIds).toEqual([requests[0].requestId])
+    expect(requests[1].handoffContext).toBeUndefined()
   })
 
   test('raw search remains available as an inline power route', async ({ page }) => {

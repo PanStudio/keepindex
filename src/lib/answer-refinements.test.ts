@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { useAppStore, type QueryContextOptions } from '@/stores/app-store'
+import { useAppStore } from '@/stores/app-store'
 import { useJourneyStore } from '@/stores/journey-store'
 import {
   REFINEMENT_DEFS,
@@ -9,9 +9,12 @@ import {
 
 const originalStreamAnswer = useAppStore.getState().streamAnswer
 const originalStartResearch = useAppStore.getState().startResearch
+const originalContinue = useAppStore.getState().continueConversation
 
 afterEach(() => {
   useAppStore.setState({
+    continueConversation: originalContinue,
+    error: null, withheldDraft: null,
     streamAnswer: originalStreamAnswer,
     startResearch: originalStartResearch,
     isLoading: false,
@@ -50,51 +53,22 @@ describe('answer refinement retrieval context', () => {
     expect(request.retrievalQuery).toBe('Rust versus Go memory safety')
   })
 
-  it('passes the original question as retrievalQuery for an answer refinement', () => {
-    const calls: Array<{ query: string; options?: QueryContextOptions }> = []
-    useAppStore.setState({
-      mode: 'ai',
-      query: 'Rust versus Go memory safety',
-      activeRetrievalQuery: 'Rust versus Go memory safety',
-      answer: 'A'.repeat(140),
-      isLoading: false,
-      streamAnswer: async (query, options) => {
-        calls.push({ query, options })
-      },
-    })
-
+  it('continues the accepted answer with the real refinement instruction', () => {
+    const calls: unknown[] = []
+    useAppStore.setState({ mode: 'ai', query: 'Rust versus Go memory safety', answer: 'A'.repeat(140), answerRequestId: 'accepted-parent', isLoading: false, error: null, withheldDraft: null,
+      continueConversation: async (...args) => { calls.push(args) } })
     executeRefinement('counterarguments', 'ai')
-
+    expect(calls).toEqual([['Present the strongest counterarguments and opposing views', 'ai']])
+    useAppStore.setState({ error: 'Answer withheld' })
+    executeRefinement('counterarguments', 'ai')
     expect(calls).toHaveLength(1)
-    expect(calls[0]?.query).toBe(
-      'Counterarguments: Rust versus Go memory safety'
-    )
-    expect(calls[0]?.options?.retrievalQuery).toBe(
-      'Rust versus Go memory safety'
-    )
   })
 
-  it('passes the original question as retrievalQuery for deeper research', () => {
-    const calls: Array<{ query: string; options?: QueryContextOptions }> = []
-    useAppStore.setState({
-      mode: 'research',
-      query: 'SQLite WAL checkpoint strategy',
-      activeRetrievalQuery: 'SQLite WAL checkpoint strategy',
-      researchReport: 'R'.repeat(140),
-      isResearching: false,
-      startResearch: async (query, options) => {
-        calls.push({ query, options })
-      },
-    })
-
-    executeRefinement('deeper', 'research')
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.query).toBe(
-      'Go Deeper: SQLite WAL checkpoint strategy'
-    )
-    expect(calls[0]?.options?.retrievalQuery).toBe(
-      'SQLite WAL checkpoint strategy'
-    )
+  it('escalates deeper work from an accepted answer into the same research conversation', () => {
+    const calls: unknown[] = []
+    useAppStore.setState({ mode: 'ai', query: 'SQLite WAL checkpoint strategy', answer: 'R'.repeat(140), answerRequestId: 'accepted-parent', isLoading: false, error: null, withheldDraft: null,
+      continueConversation: async (...args) => { calls.push(args) } })
+    executeRefinement('deeper', 'ai')
+    expect(calls).toEqual([['Expand with more technical detail and nuance', 'research']])
   })
 })

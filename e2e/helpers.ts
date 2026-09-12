@@ -26,11 +26,12 @@ export async function mockAllApis(page: Page): Promise<void> {
     })
   })
 
-  await page.route('**/api/ask', async (route) => {
+  await page.route(/\/api\/ask(?:\/stream)?$/,  async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     const body = buildSSEBody([
-      { type: 'sources', data: { web: [], local: [] } },
-      { type: 'delta', data: 'Mock AI answer with enough grounded detail to support useful follow-up questions across the unified result stream.' },
+      { type: 'sources', data: { web: [{ title: 'Original source', url: 'https://example.com/original', snippet: 'Test evidence for the original answer.' }], local: [] } },
+      { type: 'delta', data: 'Mock AI answer with enough grounded detail to support useful follow-up questions across the unified result stream [1].' },
+      { type: 'quality', data: { status: 'strong', score: 80, citationCoveragePct: 100, citedSourceCount: 1, sourceCount: 1, invalidCitations: [], note: 'Synthetic evidence.' } },
       { type: 'done' },
     ])
     await route.fulfill({

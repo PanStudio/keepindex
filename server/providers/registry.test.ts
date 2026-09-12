@@ -461,3 +461,15 @@ describe('SearchProviderRegistry', () => {
     expect(capturedEngines).toEqual(['google', 'bing'])
   })
 })
+
+test('a first enable toggle preserves adapter defaults, and clearing a secret stays cleared', () => {
+  const provider = createMockProvider({ id: 'local-defaults' })
+  provider.defaultConfig = () => ({ enabled: true, priority: 30, settings: { url: 'http://searxng:8080' }, secrets: { apiKey: 'configured-test-key' }, budgets: { requestsPerDay: 200, monthlySpendUsd: null } })
+  const registry = new SearchProviderRegistry([provider], createEmptyProviderStore())
+  registry.updateConfig('local-defaults', { enabled: false })
+  registry.updateConfig('local-defaults', { enabled: true })
+  expect(registry.getProviderConfig(provider)).toEqual(provider.defaultConfig())
+  registry.updateConfig('local-defaults', { secrets: { apiKey: '' } })
+  expect(registry.getProviderConfig(provider).secrets).toEqual({})
+  expect(registry.getProviderConfig(provider).settings.url).toBe('http://searxng:8080')
+})

@@ -1,3 +1,4 @@
+import type { IntelligenceConfig, IntelligenceChoice } from '../../shared/intelligence'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ComputeProfile } from '@/lib/query-impact'
@@ -15,9 +16,11 @@ export interface ModelInfo {
   isReasoning?: boolean
 }
 
-export interface AiConnectionSummary { id: string; name: string; url: string; scope: 'local' | 'remote' }
+export interface AiConnectionSummary { id: string; name: string; url: string; scope: 'local' | 'remote'; intelligence?: IntelligenceConfig }
 
 interface SettingsState {
+  intelligenceChoice: IntelligenceChoice
+  setIntelligenceChoice: (choice: IntelligenceChoice) => void
   aiConnection: AiConnectionSummary | null
   llmEndpoint: string
   searxngEndpoint: string
@@ -54,6 +57,8 @@ export const useSettingsStore = create<SettingsState>()(
     (set, get) => ({
       // Provider endpoints are server-managed through environment variables;
       // the browser never needs machine-specific host or port defaults.
+      intelligenceChoice: 'selected',
+      setIntelligenceChoice: (intelligenceChoice) => set({ intelligenceChoice }),
       aiConnection: null,
       llmEndpoint: '',
       searxngEndpoint: '',
@@ -127,6 +132,7 @@ export const useSettingsStore = create<SettingsState>()(
                 ? data.activeModel!
                 : data.models[0].id
             set({
+              intelligenceChoice: data.connection?.intelligence?.enabled && data.connection.scope === 'local' ? get().intelligenceChoice : 'selected',
               aiConnection: data.connection ?? get().aiConnection,
               availableModels: data.models,
               selectedModel,
@@ -193,6 +199,7 @@ export const useSettingsStore = create<SettingsState>()(
         }
       },
       partialize: (state) => ({
+        intelligenceChoice: state.intelligenceChoice,
         llmEndpoint: state.llmEndpoint,
         searxngEndpoint: state.searxngEndpoint,
         selectedModel: state.selectedModel,

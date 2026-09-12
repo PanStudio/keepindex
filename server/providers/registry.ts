@@ -185,7 +185,7 @@ export class SearchProviderRegistry {
     return {
       enabled: saved.enabled,
       priority: saved.priority,
-      settings: { ...saved.settings },
+      settings: { ...provider.defaultConfig().settings, ...saved.settings },
       secrets: { ...saved.secrets },
       budgets: { ...saved.budgets },
     }
@@ -384,7 +384,17 @@ export class SearchProviderRegistry {
   }
 
   updateConfig(id: string, patch: ProviderConfigPatch): ProviderDescription {
-    this.store = updateProviderConfig(id, patch, this.storePath, this.store)
+    const provider = this.adapters.get(id)
+    if (!provider) throw new Error(`Unknown provider: ${id}`)
+    // A first PATCH must start from the effective adapter/environment defaults.
+    // Otherwise toggling enabled writes an empty settings object and loses the
+    // Docker SearXNG URL (and other providers' configured defaults).
+    const base = this.store.providers[id] ? this.store : {
+      ...this.store, providers: { ...this.store.providers, [id]: provider.defaultConfig() },
+    }
+    this.store = updateProviderConfig(id, patch, this.storePath, base)
+    this.circuitState.delete(id)
+    this.cache.clear()
     return this.describe().find((p) => p.identity.id === id)!
   }
 

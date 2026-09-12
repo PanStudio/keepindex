@@ -84,6 +84,15 @@ describe('native Ollama model discovery', () => {
 })
 
 describe('native Ollama completion translation', () => {
+  it('enables explicit deep reasoning without exposing its private text', async () => {
+    const mock = fetchStub(() => Response.json({ model: 'deep-model', message: { role: 'assistant', content: 'Accepted answer.', thinking: 'private reasoning' }, done: true }))
+    const transport = new LocalInferenceTransport('http://ollama:11434', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'ollama' }), mock.fetchImpl)
+    const response = await transport.chat(request({ chatTemplateKwargs: { enable_thinking: true } }))
+    expect(JSON.parse(String(mock.calls[0].init?.body)).think).toBe(true)
+    const text = await response.text()
+    expect(text).toContain('Accepted answer.')
+    expect(text).not.toContain('private reasoning')
+  })
   it('normalizes a non-streaming answer, usage, timing, and actual model without reasoning', async () => {
     const mock = fetchStub(() => Response.json({
       model: 'local-model:8b-q4_K_M',
@@ -420,4 +429,3 @@ describe('automatic local adapter probing', () => {
     })
   })
 })
-
