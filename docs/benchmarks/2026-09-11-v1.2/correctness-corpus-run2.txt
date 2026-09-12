@@ -1,0 +1,56 @@
+$ bun run test:corpus
+# Rerun against the rebuilt v1.2 container with the documented runtime:
+# AI connection = configured (Lemonade, http://host.docker.internal:13305/api, local),
+# activeModel = Gemma-4-26B-A4B-it-MTP-GGUF (confirmed via GET /api/health before and after).
+# This supersedes correctness-corpus.txt, whose run was attributed to Context-1 being
+# loaded in Lemonade at the time. Same 0/5 result with the intended model: see
+# docs/validation/2026-09-11-v1.2-citation-diagnosis.md for the root-cause isolation.
+KeepIndex correctness corpus · model= · http://localhost:5173
+FAIL world-seasons · 35.9s · web=9 local=3 · grounding=weak 0%
+  - outcome was no_evidence: Answer cited no retrievable source
+  - citation coverage 0% < 80%
+  - grounding was weak, expected strong
+  - answer contained no recognized citations
+FAIL recent-bun-release · 18.0s · web=7 local=5 · grounding=weak 0%
+  - outcome was no_evidence: Answer cited no retrievable source
+  - answer missed /bun-v1\.4\.0/
+  - answer missed /2026-08-20|August 20,? 2026/
+  - citation coverage 0% < 80%
+  - grounding was weak, expected strong
+  - answer contained no recognized citations
+FAIL http-retry-after · 10.5s · web=9 local=3 · grounding=weak 0%
+  - outcome was no_evidence: Answer cited no retrievable source
+  - citation coverage 0% < 80%
+  - grounding was weak, expected strong
+  - answer contained no recognized citations
+FAIL research-chunking · 84.5s · web=10 local=8 · grounding=weak 0%
+  - outcome was no_evidence: Research report cited no retrievable source
+  - missing required local file Evaluating Chunking Strategies for Retrieval.md
+  - answer missed /(?:^|\n)#{1,2}\s+Executive Summary\b/
+  - answer missed /(?:^|\n)#{1,2}\s+Key Findings & Core Analysis\b/
+  - answer missed /(?:^|\n)#{1,2}\s+Technical Details & Evidence Comparison\b/
+  - answer missed /(?:^|\n)#{1,2}\s+Open Questions & Future Outlook\b/
+  - answer missed /no (?:universal|single).{0,30}(?:best|winner|optimal)|(?:best|winner|optimal).{0,30}not universal|corpus-dependent|(?:cannot|does not|not enough to) support (?:a )?definitive recommendation|quality rankings.{0,50}not established/
+  - answer missed /MRR/
+  - answer missed /IoU|Jaccard/
+  - stream missed done event
+  - citation coverage 0% < 80%
+  - grounding was weak, expected strong
+  - answer contained no recognized citations
+FAIL fusion-anthropic-agents · 17.8s · web=8 local=2 · grounding=weak 0%
+  - outcome was no_evidence: Answer cited no retrievable source
+  - answer missed /prompt chaining/
+  - answer missed /orchestrator-workers/
+  - answer missed /predefined.{0,80}(?:code paths|workflow)/
+  - answer missed /dynamic.{0,100}(?:process|tool use|direct)/
+  - answer missed /simplest solution|add complexity only|complexity only when/
+  - answer missed /latency.{0,60}cost|cost.{0,60}latency/
+  - answer missed /not independent(?:ly)?|non-independent|same[- ]origin|saved copy|rather than independent(?:ly)?|(?:cannot|did not|never).{0,100}independent(?:ly)?/
+  - answer missed /no (?:substantive )?(?:conflict|disagreement)|cannot (?:report|find|confirm).{0,80}(?:conflict|disagreement|diverg)|(?:fragments|excerpts).{0,80}(?:consistent|agree)/
+  - answer missed /\[L\d+\]/
+  - answer missed /\[\d+\]/
+  - citation coverage 0% < 80%
+  - grounding was weak, expected strong
+  - answer contained no recognized citations
+0/5 cases passed
+error: script "test:corpus" exited with code 1

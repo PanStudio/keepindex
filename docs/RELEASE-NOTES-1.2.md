@@ -2,6 +2,13 @@
 
 KeepIndex v1.2 introduces the Collections v2 subsystem, a persistent SQLite FTS5 local index engine, an extensible search provider registry, structured data retention classes, and automated pre-migration backups.
 
+## Model tiers and follow-ups
+
+* **Optional local model tiers**: choose a quick, balanced, and deep thinking model from the active local connection in Settings. Auto routes focused lookups to quick, explanations and comparisons to balanced, and research or complex synthesis to deep. Explicit tier and selected-model controls remain available. Routing does not change the active connection or default model; unavailable tiers report an error instead of silently switching models.
+* **Conversation-aware follow-ups**: the follow-up dock and related questions continue the accepted answer. The backend resolves prior turns from completed query records, expands retrieval with the topic's user-authored questions, and treats prior answers as conversation context rather than factual evidence. Each new answer is checked against newly retrieved sources.
+* **Earlier answers stay accessible**: expand earlier turns above the current answer. Their citation links resolve against that turn's original sources. Ordinary follow-ups in Auto keep the conversation model; explicit tier changes or deeper questions can escalate.
+* **Scope**: grounded conversation continuity currently lasts within the open workspace. A reload or a new standalone search starts a new conversation. Collections remain the durable way to keep an answer. The last eight accepted turns are retained for continuation, including the original topic.
+
 ## Collections
 
 * **Normalized SQLite Architecture**: saved knowledge moves from browser local storage to an authoritative relational schema in SQLite (`library_items`, `library_item_versions`, `library_evidence`, `library_collections`, `library_memberships`, `library_tags`, `library_links`, and `library_views`).
@@ -47,6 +54,10 @@ KeepIndex v1.2 introduces the Collections v2 subsystem, a persistent SQLite FTS5
 
 ## Fixes
 
+* **Local citation repair**: zero-citation Ask drafts receive one bounded source-aware repair, with valid-identifier, lexical-support, structure, length, and coverage checks. The 80% gate remains unchanged. Unsupported drafts remain withheld.
+* **Evidence freshness and admission**: release-list hydration respects explicit date cutoffs; hydrated primary text replaces stale discovery snippets; local and saved evaluation fixtures are excluded from ordinary factual answers. Mixed private/public questions retain their private subject during retrieval. ISO publication timestamps are checked as literals, closing the gap exposed by the live Clio query.
+* **Provider toggles**: updating an enabled flag preserves inherited settings, including the Docker SearXNG URL, and resets stale circuit/cache state.
+
 * **Absolute Local Evidence Admission (KIX-01)**: added absolute term-coverage floor checking alongside relative BM25 normalization, preventing irrelevant vault chunks from scoring an artificial 1.0 against empty topic domains.
 * **Lexical Support Gating for Citation Repair (KIX-02)**: post-generation repair now requires claim-to-source lexical overlap before accepting newly introduced citations.
 * **Metadata-Only Extraction Filtering (KIX-03)**: failed document extraction stubs are excluded from citable evidence packs, and absolute home directory paths are stripped.
@@ -59,7 +70,9 @@ KeepIndex v1.2 introduces the Collections v2 subsystem, a persistent SQLite FTS5
 
 ## Known Limitations
 
-* **Correctness Corpus Grounding Failures**: when evaluated against the 5-case live correctness corpus on the test workstation, the tested Lemonade model scored 0% citation coverage across all five test cases, resulting in `no_evidence` outcomes. As recorded in the benchmark report, the model generated prose without embedding the necessary citation brackets required by the grounding gate.
+* **Release validation is blocked**: the latest unchanged live correctness corpus still scores **0/5** on `configured` / `Gemma-4-26B-A4B-it-MTP-GGUF`. Citations now appear, but missing requested details, wrong-topic content, and invalid source identifiers remain. An intermediate 2/5 run included circular saved-fixture evidence and was rejected during manual review. The release has not been cut; see [the validation report](RELEASE-CANDIDATE-REPORT-1.2.md).
+* **Local tiers require quality validation**: E2B routing worked but its simple grounded lookup was withheld. A Qwen deep request reached the intended thinking model but exceeded the original three-minute timeout. Deep requests now have a bounded ten-minute inference allowance; a subsequent 319-second probe spent its response budget on reasoning and still returned no answer. These models are configurable choices, not validated application defaults.
+* **Conversation continuity depends on accepted answers**: a withheld or missing parent cannot start a follow-up. The frontend and backend continuation tests pass; the local live continuity probe could not proceed because its initial answer was withheld.
 * **Benchmark Harness Observation Stall**: during synthetic 160,000-chunk benchmark runs, the benchmark harness process experienced an unhandled observation loop stall at the exact millisecond of index completion. While the KeepIndex server remained responsive (answering HTTP requests in under 20 ms), the harness required an internal watchdog timer to complete reporting.
 * **Brave Search Live Verification**: the Brave Search provider passed all automated conformance suites and synthetic payload tests, but live production API calls require an active commercial API key and have not been verified against live endpoints in this release.
 * **Single-Workstation Testing**: performance and memory benchmarks were conducted exclusively on an HP ZBook workstation running WSL2. Other hardware and OS configurations have not been verified.

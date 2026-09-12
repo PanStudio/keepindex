@@ -16,45 +16,48 @@ All tests were executed on the same physical host under identical repository cor
 | Corpus Location | `~/.cache/keepindex-bench/corpus-160000` |
 | Database State | Clean SQLite instance per run, isolated under `~/.cache/keepindex-bench/` |
 | System Concurrency (Run 1) | Host workstation mostly idle |
-| System Concurrency (Run 2) | Host workstation heavily loaded with three concurrent agent builds and test suites |
+| System Concurrency (Run 2, original) | Host workstation heavily loaded with three concurrent agent builds and test suites (superseded; see Run 2 rerun below) |
+| System Concurrency (Run 2, rerun, commit `d45ea33`) | 1-minute load average 2.1-2.3 on 24 cores at measurement time (no other build/test process observed in `ps aux` during the indexing window); 5/15-minute averages still elevated (5.3-7.3) from unrelated build jobs that had just finished on the same host. Not a pristine idle window; reported honestly rather than relabeled as idle. |
 | LLM Reachability | Health endpoint pointed at local Lemonade server; no inference executed during index harness |
 
 ## Before and After Comparison
 
-The following table contrasts the v1.1 baseline (`b333cd7`) with v1.2 (`b9b7e2d`) across both idle and loaded test runs.
+The following table contrasts the v1.1 baseline (`b333cd7`) with v1.2 (`b9b7e2d` for Run 1, `d45ea33` for the Run 2 rerun) across an idle run and a quieter rerun of the previously load-contaminated run.
 
-| Metric | Baseline (`b333cd7`) | v1.2 Run 1 (Idle) | v1.2 Run 2 (Loaded) |
+| Metric | Baseline (`b333cd7`) | v1.2 Run 1 (Idle) | v1.2 Run 2 (rerun, quieter host) |
 | :--- | :---: | :---: | :---: |
-| Startup latency | 1,057 ms | 1,056 ms | 1,039 ms |
-| Idle resident memory (RSS) | 70 MiB | 74 MiB | 74 MiB |
-| Full index duration | 38,397 ms (38.4 s) | 63,313 ms (63.3 s) | 104,437 ms (104.4 s) |
-| Peak resident memory during index | 6,106 MiB | 135 MiB | 136 MiB |
-| Resident memory after index | 6,074 MiB | 94 MiB | 99 MiB |
-| Database size on disk | 349,749,248 bytes (349.7 MB) | 458,727,424 bytes (458.7 MB) | 458,727,424 bytes (458.7 MB) |
-| Probe p50 during indexing | 6.2 ms | 50.2 ms | 189.9 ms |
-| Probe p95 during indexing | 10,814.5 ms | 422.2 ms | 834.0 ms |
-| Probe failures during indexing | 3 (out of 26) | 0 (out of 257) | 0 (out of 267) |
-| Health p50 during indexing | 10,786.4 ms | 108.1 ms | 193.7 ms |
-| Health p95 during indexing | 10,938.0 ms | 468.5 ms | 953.8 ms |
-| Health failures during indexing | 3 (out of 4) | 0 (out of 69) | 0 (out of 93) |
-| Warm local query p50 | 235.9 ms | 2.3 ms | 6.7 ms |
-| Warm local query p95 | 1,358.6 ms | 9.2 ms | 17.1 ms |
+| Startup latency | 1,057 ms | 1,056 ms | 1,093 ms |
+| Idle resident memory (RSS) | 70 MiB | 74 MiB | 78 MiB |
+| Full index duration | 38,397 ms (38.4 s) | 63,313 ms (63.3 s) | 84,300 ms (84.3 s) |
+| Peak resident memory during index | 6,106 MiB | 135 MiB | 141 MiB |
+| Resident memory after index | 6,074 MiB | 94 MiB | 101 MiB |
+| Database size on disk | 349,749,248 bytes (349.7 MB) | 458,727,424 bytes (458.7 MB) | 458,735,616 bytes (458.7 MB) |
+| Probe p50 during indexing | 6.2 ms | 50.2 ms | 113.9 ms |
+| Probe p95 during indexing | 10,814.5 ms | 422.2 ms | 629.0 ms |
+| Probe failures during indexing | 3 (out of 26) | 0 (out of 257) | 0 (out of 266) |
+| Health p50 during indexing | 10,786.4 ms | 108.1 ms | 103.2 ms |
+| Health p95 during indexing | 10,938.0 ms | 468.5 ms | 708.8 ms |
+| Health failures during indexing | 3 (out of 4) | 0 (out of 69) | 0 (out of 82) |
+| Warm local query p50 | 235.9 ms | 2.3 ms | 2.4 ms |
+| Warm local query p95 | 1,358.6 ms | 9.2 ms | 12.1 ms |
 | Warm query failures | 0 (out of 20) | 0 (out of 20) | 0 (out of 20) |
 | Planted-fact retrieval top-1 accuracy | 5 / 5 (100%) | 5 / 5 (100%) | 5 / 5 (100%) |
-| Refresh duration | 42,376 ms (42.4 s) | 2,238 ms (2.2 s) | 2,831 ms (2.8 s) |
-| Peak resident memory during refresh | 12,537 MiB | 114 MiB | 113 MiB |
-| Reader query p50 during refresh | 224.7 ms | 3.8 ms | 6.0 ms |
-| Reader query p95 during refresh | 33,995.4 ms | 10.4 ms | 11.1 ms |
+| Refresh duration | 42,376 ms (42.4 s) | 2,238 ms (2.2 s) | 2,264 ms (2.3 s) |
+| Peak resident memory during refresh | 12,537 MiB | 114 MiB | 118 MiB |
+| Reader query p50 during refresh | 224.7 ms | 3.8 ms | 3.7 ms |
+| Reader query p95 during refresh | 33,995.4 ms | 10.4 ms | 7.0 ms |
 | Reader query failures during refresh | 0 (out of 19) | 0 (out of 8) | 0 (out of 11) |
 
-## Comparison of Run 1 and Run 2
+Raw data: `v1.2-b9b7e2d-160k-run1.json` (Run 1), `v1.2-d45ea33-160k-run2-rerun.json` (Run 2 rerun). The original, load-contaminated Run 2 (`v1.2-b9b7e2d-160k-run2-loaded.json`: 104,437 ms index, 189.9 ms probe p50, 953.8 ms health p95) is kept for the record rather than deleted, since it is still the correct number under genuine heavy contention.
 
-The two v1.2 benchmark runs evaluated the same codebase on the same machine under differing load conditions:
+## Comparison of Run 1 and the Run 2 rerun
+
+The two v1.2 benchmark runs evaluated the same codebase on the same machine under different host conditions:
 
 1. Run 1 was captured while the workstation was largely idle. Background full indexing required 63.3 seconds, probe p50 was 50.2 ms, and health p95 stayed within budget at 468.5 ms.
-2. Run 2 was captured while three other agents were actively compiling code and executing test suites concurrently on the same 24-core CPU. CPU contention increased indexing wall time to 104.4 seconds, raised probe p50 to 189.9 ms, and raised health p95 to 953.8 ms.
+2. The Run 2 rerun was captured after the three concurrent agent builds from the original Run 2 had finished; `ps aux` showed no other build or test process active during the indexing window, but the 5/15-minute load averages were still elevated from that recent activity. Indexing wall time was 84.3 seconds (between Run 1's 63.3 s and the original Run 2's 104.4 s), probe p50 was 113.9 ms, and health p95 was 708.8 ms.
 
-Despite the CPU saturation in Run 2, resident memory remained tightly bounded at 136 MiB peak, and zero requests failed across either run.
+Resident memory remained tightly bounded (141 MiB peak) and zero requests failed across Run 1 or the Run 2 rerun, consistent with the original (superseded) Run 2.
 
 ## Architecture and Design Evolution
 
@@ -83,11 +86,11 @@ To prevent benchmark hangs, the harness bounds the join operation at 20 seconds 
 
 The target performance metrics established for v1.2 were evaluated against each run:
 
-| Objective | Target Threshold | v1.2 Run 1 (Idle) | v1.2 Run 2 (Loaded) | Status |
+| Objective | Target Threshold | v1.2 Run 1 (Idle) | v1.2 Run 2 (rerun, quieter host) | Status |
 | :--- | :---: | :---: | :---: | :---: |
-| Endpoint acknowledgement | p50 < 100 ms | 50.2 ms | 189.9 ms | Met in Run 1; exceeded in Run 2 due to host load |
-| Warm local retrieval at 160k | p95 < 1,000 ms | 9.2 ms | 17.1 ms | Met in both runs |
-| Health responsiveness during index | p95 < 500 ms | 468.5 ms | 953.8 ms | Met in Run 1; exceeded in Run 2 due to host load |
+| Endpoint acknowledgement | p50 < 100 ms | 50.2 ms | 113.9 ms | Met in Run 1; modestly exceeded in the Run 2 rerun despite a quieter host, consistent with residual contention |
+| Warm local retrieval at 160k | p95 < 1,000 ms | 9.2 ms | 12.1 ms | Met in both runs |
+| Health responsiveness during index | p95 < 500 ms | 468.5 ms | 708.8 ms | Met in Run 1; exceeded in the Run 2 rerun, though well below the original loaded run's 953.8 ms |
 
 ## Collections Latency Benchmark
 
@@ -111,24 +114,27 @@ Populating the initial 2,500 items required 39,618 ms (39.6 s), representing an 
 
 ## Retrieval and Answer Quality
 
-The five-case live correctness corpus was executed using `bun run test:corpus` against the running local server and Lemonade model. The complete run log is preserved in `docs/benchmarks/2026-09-11-v1.2/correctness-corpus.txt`.
+The five-case live correctness corpus was executed twice using `bun run test:corpus` against the running local server. Run 1's log is preserved in `correctness-corpus.txt`; it was attributed at the time to Lemonade having Context-1 loaded instead of the intended model. Run 2 reran the identical corpus with the intended runtime confirmed via `GET /api/health` immediately before and after (`aiConnectionId: "configured"`, `activeModel: "Gemma-4-26B-A4B-it-MTP-GGUF"`); its log is `correctness-corpus-run2.txt`.
 
 ### Corpus Execution Summary
 
-The suite resulted in 0 of 5 passing cases:
+Both runs resulted in 0 of 5 passing cases, with the same failure signature:
 
-| Case ID | Category | Mode | Latency | Web Sources | Local Sources | Outcome |
-| :--- | :--- | :--- | :---: | :---: | :---: | :--- |
-| `world-seasons` | world-knowledge | ai | 48.7 s | 9 | 3 | FAIL (`no_evidence`, 0% coverage) |
-| `recent-bun-release` | timely-recent | ai | 17.3 s | 7 | 5 | FAIL (`no_evidence`, 0% coverage) |
-| `http-retry-after` | tricky-complex | ai | 18.7 s | 9 | 3 | FAIL (`no_evidence`, 0% coverage) |
-| `research-chunking` | deep-research | research | 157.2 s | 9 | 9 | FAIL (`no_evidence`, 0% coverage) |
-| `fusion-anthropic-agents` | local-web-fusion | ai | 30.3 s | 8 | 2 | FAIL (`no_evidence`, 0% coverage) |
+| Case ID | Category | Mode | Run 1 latency | Run 2 latency | Web Sources | Local Sources | Outcome (both runs) |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| `world-seasons` | world-knowledge | ai | 48.7 s | 35.9 s | 9 | 3 | FAIL (`no_evidence`, 0% coverage) |
+| `recent-bun-release` | timely-recent | ai | 17.3 s | 18.0 s | 7 | 5 | FAIL (`no_evidence`, 0% coverage) |
+| `http-retry-after` | tricky-complex | ai | 18.7 s | 10.5 s | 9 | 3 | FAIL (`no_evidence`, 0% coverage) |
+| `research-chunking` | deep-research | research | 157.2 s | 84.5 s | 9/10 | 9/8 | FAIL (`no_evidence`, 0% coverage) |
+| `fusion-anthropic-agents` | local-web-fusion | ai | 30.3 s | 17.8 s | 8 | 2 | FAIL (`no_evidence`, 0% coverage) |
 
 ### Failure Analysis
 
-Every query retrieved candidates from web and local sources, but each generated answer failed the grounding verification phase:
+Every query in both runs retrieved candidates from web and local sources, but every generated answer failed the grounding verification phase, with an identical symptom regardless of which model was active:
 
-1. **Zero citation coverage**: All answers were scored with 0% citation coverage, falling short of the required 80% threshold. The server flagged each response with `outcome was no_evidence: Answer cited no retrievable source` and assigned a `weak` grounding status instead of `strong`.
-2. **Missing local fixtures**: The `research-chunking` case failed partly because the expected file `Evaluating Chunking Strategies for Retrieval.md` was not present in the local vault index.
-3. **Omitted answer patterns**: The responses did not output the specific expected keyword patterns, regex formulations, or citation tokens expected by the harness assertions.
+1. **Zero citation coverage is a model-instruction-following gap, not a wrong-model or harness artifact.** All answers were scored with 0% citation coverage. `docs/validation/2026-09-11-v1.2-citation-diagnosis.md` isolates the cause with a controlled comparison: the same retrieval, the same source pack, and the same system prompt (which already instructs `[n]`/`[Ln]` citations in four places) sent to three runtimes. Both installed local models (`Gemma-4-26B-A4B-it-MTP-GGUF` and `Gemma-4-E4B-QAT`) write fluent, often factually correct prose but emit zero `[n]`/`[Ln]` markers under their current Lemonade sampling settings (`--temp 1.0 --top-p 0.95`). A larger remote comparison model (Blade AI Gateway, `dynamo/ornith-1.5-35b-a3b`, opt-in only, not a proposed default) reaches 83% citation coverage on the identical request. The server's grounding gate is behaving correctly; the gap is local-model citation-format compliance.
+2. **Missing local fixtures**: The `research-chunking` case failed partly because the expected file `Evaluating Chunking Strategies for Retrieval.md` was not present in the local vault index, in both runs.
+3. **Omitted answer patterns**: The responses did not output the specific expected keyword patterns, regex formulations, or citation tokens expected by the harness assertions, in both runs.
+4. **Secondary finding**: even the 83%-coverage Blade comparison run stayed `weak`, because evidence validation flagged the user's own restated "as of 2026-08-28" date as an unsupported literal claim. That looks like a narrower false positive in literal-claim matching, logged in the diagnosis doc as a follow-up, not fixed here.
+
+This is a release-blocking gap for the local-default experience: per `docs/CLAUDE-CODE-V1.2-HANDOFF.md` §12, `bun run test:corpus` failing against the documented local runtime means the release candidate is not ready on answer fidelity until either a local model/sampling configuration reliably emits citation markers, or KeepIndex enforces the format independently of model compliance (e.g. a citation grammar/constrained decoding pass, or a repair step that re-prompts on zero-citation output before presenting the answer).

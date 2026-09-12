@@ -1,0 +1,169 @@
+{
+  "baseUrl": "http://localhost:5173",
+  "model": "",
+  "asOf": "2026-08-28T23:59:59Z",
+  "results": [
+    {
+      "id": "world-seasons",
+      "category": "world-knowledge",
+      "mode": "ai",
+      "requestId": "corpus-world-seasons-1789173179192-1abc5fb3",
+      "passed": false,
+      "failures": [
+        "answer missed /23\\.(?:4|5)/",
+        "answer missed /direct.{0,30}(?:sun|solar)|solar angle|day length|longer days/"
+      ],
+      "outcome": "succeeded",
+      "elapsedMs": 14170,
+      "webSources": 12,
+      "localSources": 0,
+      "citationCoveragePct": 100,
+      "groundingStatus": "strong",
+      "engineWebProvider": "searxng",
+      "localProvider": "local-hybrid-bm25",
+      "eventTypes": [
+        "intelligence",
+        "sources",
+        "retrieval",
+        "delta",
+        "quality",
+        "metrics",
+        "done"
+      ]
+    },
+    {
+      "id": "recent-bun-release",
+      "category": "timely-recent",
+      "mode": "ai",
+      "requestId": "corpus-recent-bun-release-1789173193400-2ea562f3",
+      "passed": false,
+      "failures": [
+        "outcome was no_evidence: Answer included facts absent from its cited evidence or missed the current release record",
+        "answer missed /Bun (?:v)?1\\.4/",
+        "answer missed /bun-v1\\.4\\.0/",
+        "answer missed /2026-08-20|August 20,? 2026/",
+        "grounding was weak, expected strong",
+        "answer contained no recognized citations"
+      ],
+      "outcome": "no_evidence",
+      "elapsedMs": 11558,
+      "webSources": 12,
+      "localSources": 0,
+      "citationCoveragePct": 100,
+      "groundingStatus": "weak",
+      "engineWebProvider": "searxng",
+      "localProvider": "local-hybrid-bm25",
+      "eventTypes": [
+        "intelligence",
+        "sources",
+        "retrieval",
+        "delta",
+        "quality",
+        "metrics",
+        "answer_replace",
+        "done"
+      ]
+    },
+    {
+      "id": "http-retry-after",
+      "category": "tricky-complex",
+      "mode": "ai",
+      "requestId": "corpus-http-retry-after-1789173204971-1d24ca5c",
+      "passed": false,
+      "failures": [
+        "answer missed /HTTP-date/",
+        "answer missed /delay-seconds/",
+        "answer missed /non-negative|decimal integer/"
+      ],
+      "outcome": "succeeded",
+      "elapsedMs": 16928,
+      "webSources": 12,
+      "localSources": 0,
+      "citationCoveragePct": 100,
+      "groundingStatus": "strong",
+      "engineWebProvider": "searxng",
+      "localProvider": "local-hybrid-bm25",
+      "eventTypes": [
+        "intelligence",
+        "sources",
+        "retrieval",
+        "delta",
+        "quality",
+        "metrics",
+        "done"
+      ]
+    },
+    {
+      "id": "research-chunking",
+      "category": "deep-research",
+      "mode": "research",
+      "requestId": "corpus-research-chunking-1789173221911-b62ac361",
+      "passed": false,
+      "failures": [
+        "outcome was no_evidence: Research report did not meet the 80% citation coverage threshold",
+        "answer missed /local embedding|locally hosted|no cloud/",
+        "stream missed done event",
+        "citation coverage 44% < 80%",
+        "grounding was mixed, expected strong",
+        "answer contained no recognized citations"
+      ],
+      "outcome": "no_evidence",
+      "elapsedMs": 76477,
+      "webSources": 9,
+      "localSources": 8,
+      "citationCoveragePct": 44,
+      "groundingStatus": "mixed",
+      "engineWebProvider": "searxng",
+      "localProvider": "local-hybrid-bm25",
+      "eventTypes": [
+        "intelligence",
+        "thinking_delta",
+        "plan",
+        "searching",
+        "reading",
+        "search_results",
+        "analyzing",
+        "analysis",
+        "gap_fill",
+        "sources",
+        "synthesizing",
+        "delta",
+        "quality",
+        "metrics",
+        "error"
+      ]
+    },
+    {
+      "id": "fusion-anthropic-agents",
+      "category": "local-web-fusion",
+      "mode": "ai",
+      "requestId": "corpus-fusion-anthropic-agents-1789173298404-c4530306",
+      "passed": false,
+      "failures": [
+        "answer missed /predefined.{0,80}(?:code paths|workflow)/",
+        "answer missed /dynamic.{0,100}(?:process|tool use|direct)/",
+        "answer missed /simplest solution|add complexity only|complexity only when/",
+        "answer missed /latency.{0,60}cost|cost.{0,60}latency/",
+        "answer missed /not independent(?:ly)?|non-independent|same[- ]origin|saved copy|rather than independent(?:ly)?|(?:cannot|did not|never).{0,100}independent(?:ly)?/",
+        "answer missed /no (?:substantive )?(?:conflict|disagreement)|cannot (?:report|find|confirm).{0,80}(?:conflict|disagreement|diverg)|(?:fragments|excerpts).{0,80}(?:consistent|agree)/"
+      ],
+      "outcome": "succeeded",
+      "elapsedMs": 16304,
+      "webSources": 8,
+      "localSources": 2,
+      "citationCoveragePct": 100,
+      "groundingStatus": "strong",
+      "engineWebProvider": "searxng",
+      "localProvider": "local-hybrid-bm25",
+      "eventTypes": [
+        "intelligence",
+        "sources",
+        "retrieval",
+        "delta",
+        "quality",
+        "metrics",
+        "done"
+      ]
+    }
+  ]
+}

@@ -55,6 +55,14 @@ To upgrade a native installation:
    bun run dev
    ```
 
+## Optional local model tiers
+
+The upgrade preserves the selected connection and model. Model tiers are disabled until configured in **Settings → Local model tiers**. Choose advertised local models for Quick, Balanced, and Deep; Deep requires a thinking-capable model. Save the configuration, then use **Auto intelligence** or an explicit tier in the workspace. **Selected model** keeps reproducible runs on the existing default, including the correctness corpus.
+
+On this validation workstation the explicitly tested tier choices are `Gemma-4-E2B-QAT`, `Gemma-4-26B-A4B-it-MTP-GGUF`, and `Qwen3.8-27B-GGUF`. Availability, model loading latency, and quality depend on the local runtime. See the release validation report for the actual tested configuration and outcomes; these names are not application defaults. The runtime may need to load or evict a model when switching tiers. Deep inference has a ten-minute upper bound; users can cancel while it runs. The quick and deep probes have not established reliable cited-answer quality, so keep Selected model for baseline comparisons.
+
+Tier preferences are stored with the local AI connection and require no additional database migration. Follow-ups use completed query records, so a turn removed by retention cannot be continued; start a new question when the interface reports that the previous answer is unavailable.
+
 ## Automated Pre-Migration Backups
 
 Before executing any schema alterations, KeepIndex automatically creates a pre-migration backup of your data.

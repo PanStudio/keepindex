@@ -24,6 +24,12 @@ KeepIndex operates through a five-stage loop:
 
 Collections provide a structured, local repository for retaining answers, research reports, source cards, and manual notes. When saving an answer, an explicit policy defines what components to store: full prose or selections, citation graphs, supporting excerpts, source URLs, or local file pointers without copying document text. Stored items belong to one or more flat collections, carry user notes and tags, and track evidence provenance. During future queries, the recall engine searches this saved knowledge, cites past findings with `[S n]` markers, and incorporates verified context into new answers.
 
+## Model tiers and continuing a question
+
+In Settings, optionally assign local models to Quick, Balanced, and Deep. Auto intelligence routes focused questions to Quick, explanations and comparisons to Balanced, and research or complex synthesis to a thinking-capable Deep model. You can also choose a tier explicitly or keep **Selected model** for the existing default. All tiers use the active local connection; configuration does not change the default model. See [upgrade and model setup](docs/UPGRADE.md#optional-local-model-tiers) and the [current validation results](docs/RELEASE-CANDIDATE-REPORT-1.2.md) before choosing models.
+
+Use the follow-up field below an accepted answer to continue its topic. Earlier answers remain expandable with their original citation links. Follow-ups, related questions, and refinements such as Simplify and Go Deeper send the conversation context to the backend and retrieve fresh evidence for the new question. Up to eight accepted earlier turns are included; reloading the page starts a new conversation.
+
 ## From install to your first reusable saved answer
 
 Follow this walkthrough to configure KeepIndex, index a note, generate an answer, and save it for future recall:
