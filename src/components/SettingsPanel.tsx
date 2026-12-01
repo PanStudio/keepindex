@@ -208,6 +208,13 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                   <Button variant="ghost" size="icon-xs" onClick={() => void checkHealth()} aria-label="Refresh health check" title="Refresh health check"><RefreshCw className={cn('size-3.5', isCheckingHealth && 'animate-spin')} /></Button>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
+                  {!healthPending && health?.degradedReasons && health.degradedReasons.length > 0 && (
+                    <ul aria-label="Why health is degraded" className="space-y-1 rounded-md border border-[oklch(0.68_0.13_75/0.35)] bg-[oklch(0.68_0.13_75/0.06)] p-2">
+                      {health.degradedReasons.map((reason) => (
+                        <li key={reason.code} className="text-[11px] leading-snug text-foreground/90">{reason.message}</li>
+                      ))}
+                    </ul>
+                  )}
                   <HealthRow label="Selected AI endpoint" healthy={health?.llm} pending={healthPending} detail={healthPending ? 'checking' : health?.llm ? `${health.modelCount ?? availableModels.length} models · ${health.latencyMs?.llm ?? '—'}ms` : 'offline'} />
                   <HealthRow label="SearXNG" healthy={health?.searxng} pending={healthPending} detail={healthPending ? 'checking' : health?.searxng ? `${health.latencyMs?.searxng ?? '—'}ms` : 'offline'} />
                   {health?.searxngEngines && health.searxngEngines.total > 0 && (

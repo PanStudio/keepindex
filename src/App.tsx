@@ -263,7 +263,7 @@ function App() {
             type="button"
             onClick={() => setSettingsOpen(true)}
             className="hidden items-center gap-2 border-l border-border/70 pl-3 md:flex"
-            title={health ? `System health ${health.healthScore}%` : healthError ?? 'Checking local node'}
+            title={health ? [`System health ${health.healthScore}%`, ...(health.degradedReasons ?? []).map((reason) => reason.message)].join('\n') : healthError ?? 'Checking local node'}
           >
             <span className={cn('signal-dot', (!isBrowserOnline || healthError) && 'signal-dot-offline', health?.status === 'degraded' && !healthError && 'signal-dot-degraded')} aria-hidden />
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">

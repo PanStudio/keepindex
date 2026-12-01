@@ -2,6 +2,8 @@ import { create } from 'zustand'
 
 export type SystemHealth = {
   status: 'ok' | 'degraded'
+  /** Every condition behind a degraded status, phrased for the operator. */
+  degradedReasons?: Array<{ code: string; message: string }>
   healthScore: number
   llm: boolean
   searxng: boolean
