@@ -82,6 +82,9 @@ const retrievalOnly = process.argv.includes('--retrieval-only')
 const savePacksDir = argumentValue('--save-packs')
 const replayDir = argumentValue('--replay')
 const repeat = Math.max(1, Math.min(20, Number(argumentValue('--repeat') ?? '1') || 1))
+// Repeated runs burst into public search engines; a pause between runs keeps
+// one session from getting every working engine suspended.
+const pauseMs = Math.max(0, Math.min(600_000, Number(argumentValue('--pause-ms') ?? (repeat > 1 ? '30000' : '0')) || 0))
 
 function requireOutsideRepository(directory: string): string {
   const absolute = resolve(directory)
@@ -250,6 +253,7 @@ if (replayDir) {
   const allResults: CaseResult[] = []
   const runs: Array<{ run: number; results: CaseResult[] }> = []
   for (let run = 1; run <= repeat; run += 1) {
+    if (run > 1 && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
     const runDir = saveRoot ? join(saveRoot, `${new Date().toISOString().replace(/[:.]/g, '-')}-run${run}`) : null
     if (runDir) mkdirSync(runDir, { recursive: true, mode: 0o700 })
     const results: CaseResult[] = []

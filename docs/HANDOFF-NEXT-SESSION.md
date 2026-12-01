@@ -32,7 +32,7 @@ bun run test:corpus --retrieval-only --repeat 3 --save-packs <dir>  # stop at ea
 bun run test:corpus --replay <dir>                             # re-score saved packs, per-case pass counts
 ```
 
-`--retrieval-only` grades only the source-pack expectations (source counts, distinct hosts, required URLs and local files, evidence patterns). Ask cases make no model call before their pack; the research case still plans with the model, so its retrieval result depends on that plan. Saved packs keep file names and excerpts (never local paths) from your own sources, and a target inside the repository, including through a symlink, is refused. `--repeat` with `--json` prints one document with every run and a retrieval tally.
+`--retrieval-only` grades only the source-pack expectations (source counts, distinct hosts, required URLs and local files, evidence patterns). Ask cases make no model call before their pack; the research case still plans with the model, so its retrieval result depends on that plan. Saved packs keep file names and excerpts (never local paths) from your own sources, and a target inside the repository, including through a symlink, is refused. `--repeat` with `--json` prints one document with every run and a retrieval tally. Repeated runs pause 30 s between runs by default (`--pause-ms <ms>` to change, 0 to disable) so a session does not get every working search engine suspended.
 
 ## Run the live journey
 
