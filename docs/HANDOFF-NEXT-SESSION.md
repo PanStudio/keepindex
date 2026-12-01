@@ -1,6 +1,6 @@
-# KeepIndex v1.2 handoff
+# KeepIndex handoff
 
-Updated December 1, 2026. Branch `release/v1.2` in `PanStudio/keepindex`. v1.2.0 has not been tagged or released.
+Updated December 1, 2026, for v1.3.0 on `main` in `PanStudio/keepindex`.
 
 ## Read first
 
@@ -10,8 +10,8 @@ Updated December 1, 2026. Branch `release/v1.2` in `PanStudio/keepindex`. v1.2.0
 
 ## Current state
 
-- Unit 813/0, typecheck clean, browser suite 14/14, full live journey passing (nine steps, five named queries).
-- Unchanged correctness corpus: seasons, Bun and HTTP pass reliably on the gateway model; research passes in some runs; fusion answers are substantively right but miss the harness phrasing. See the report for the manual reading.
+- v1.3.0 adds agent access (`keepidx mcp` and the `pancode/` Agent Plugin), same-origin evidence labels, research web broadening, engine cooldowns and pacing, and self-explaining health. See [Release notes v1.3](RELEASE-NOTES-1.3.md).
+- Correctness corpus on the gateway model, three runs: 3, 4 and 3 of 5 (10 of 15); retrieval 15 of 15. The remaining misses are answer completeness in the seasons and research cases.
 - Pre-migration database backups are never tracked (`server/backups/` is ignored).
 
 ## Run the stack
@@ -51,7 +51,8 @@ Screenshots and the step log go to `test-results/live-journey` (gitignored) unle
 
 ## Next work, in order
 
-1. Research case: make vault admission of the directly relevant note reliable and reduce dependence on SearXNG result counts; then rerun the unchanged corpus several times.
-2. Fusion case: decide with the maintainer whether the harness should accept equivalent independence and no-disagreement phrasings. Do not change it to make a run green.
-3. Re-measure the local Lemonade default and the optional model tiers, which were last measured in September.
-4. Release: after the maintainer's go, tag v1.2.0, publish release notes, and let the Pages workflow deploy keepindex.ing once DNS and Pages settings are in place.
+1. Answer completeness: the seasons answer omits the tilt angle or the sun-angle mechanism, and the research report sometimes omits the no-cloud constraint, while retrieval passes. Investigate with `--retrieval-only` packs held fixed, one prompt change at a time.
+2. Fusion harness wording (R4): fusion now passes; any change to its accepted phrasings stays the maintainer's decision.
+3. Re-measure the local Lemonade default and the optional model tiers, last measured in September (H4).
+4. Split `server/index.ts` one route family at a time (H3).
+5. After the v1.3.0 tag, the PanCode hub row for the Agent Plugin, pinned to the tagged `pancode/` tree.
