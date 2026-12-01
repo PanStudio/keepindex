@@ -2,8 +2,10 @@ import { mkdirSync, appendFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 
 export const LIVE_URL = process.env.KEEPINDEX_LIVE_URL ?? ''
-export const SCREENSHOT_DIR = 'docs/validation/2026-09-11-v1.2-journey'
-export const LOG_PATH = 'docs/validation/2026-09-11-v1.2-journey/log.ndjson'
+// Live runs see the operator's real sources, so their answers and screenshots
+// stay in gitignored test output unless a reviewer chooses another directory.
+export const SCREENSHOT_DIR = process.env.KEEPINDEX_LIVE_ARTIFACTS_DIR || 'test-results/live-journey'
+export const LOG_PATH = `${SCREENSHOT_DIR}/log.ndjson`
 
 mkdirSync(SCREENSHOT_DIR, { recursive: true })
 

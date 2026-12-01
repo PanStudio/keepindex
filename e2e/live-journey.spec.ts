@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Live release validation; intentionally shares a browser page across journey steps.
 import { test as base, expect, type Page } from '@playwright/test'
-import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { LIVE_URL, ask, askDirect, journeyAskBody, log, savedToast, shot, waitForAnswerSettled } from './live-helpers'
@@ -12,10 +12,20 @@ function journeyStep(name: string, run: (args: { page: Page }) => Promise<void>)
   steps.push({ name, run })
 }
 
-const JOURNEY_DIR = path.join(homedir(), 'keepindex-journey')
+// Synthetic fixtures are copied into a working folder the server can read.
+// JOURNEY_DIR is that folder on this machine; SERVER_JOURNEY_DIR is the same
+// folder as the KeepIndex server sees it (a container mount path for Docker).
+const FIXTURE_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures', 'orchard-journey')
+const JOURNEY_DIR = process.env.KEEPINDEX_JOURNEY_DIR || path.join(homedir(), 'keepindex-journey')
+const SERVER_JOURNEY_DIR = process.env.KEEPINDEX_JOURNEY_SERVER_DIR || JOURNEY_DIR
 const RELEASE_PATH = path.join(JOURNEY_DIR, 'release-note.md')
 const CONFIG_PATH = path.join(JOURNEY_DIR, 'config-doc.md')
-const MEETING_PATH = path.join(JOURNEY_DIR, 'meeting-note.md')
+const toLocalPath = (serverPath: string) => path.join(JOURNEY_DIR, path.relative(SERVER_JOURNEY_DIR, serverPath))
+
+function prepareJourneyFixtures(): void {
+  mkdirSync(JOURNEY_DIR, { recursive: true })
+  for (const name of readdirSync(FIXTURE_DIR)) copyFileSync(path.join(FIXTURE_DIR, name), path.join(JOURNEY_DIR, name))
+}
 
 type Ids = Record<string, string>
 // Optional focused reruns reuse only explicitly supplied synthetic item IDs.
@@ -50,7 +60,7 @@ journeyStep('step 0: index the synthetic Orchard Gateway journey folder', async 
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: JOURNEY_DIR, label: 'Orchard Gateway journey' }),
+      body: JSON.stringify({ path: SERVER_JOURNEY_DIR, label: 'Orchard Gateway journey' }),
     }
   )
   expect(result.files).toBeGreaterThanOrEqual(3)
@@ -368,16 +378,16 @@ journeyStep('step 7: library scope only shows saved evidence, no web sources', a
 
 journeyStep('step 8: file deletion, evidence compare, archive/trash/restore/permadelete', async ({ page }) => {
   const completeBefore = (await apiJson(`${LIVE_URL}/api/library/items/${ids.completeItemId}`)).item
-  const removedEvidence = completeBefore.evidence.find((e) => e.filePath?.startsWith(`${JOURNEY_DIR}/`) && e.retainExcerpt)
+  const removedEvidence = completeBefore.evidence.find((e) => e.filePath?.startsWith(`${SERVER_JOURNEY_DIR}/`) && e.retainExcerpt)
   expect(removedEvidence, 'complete save retained a synthetic local excerpt').toBeTruthy()
-  const removedPath = removedEvidence.filePath
+  const removedPath = toLocalPath(removedEvidence.filePath)
   const removedContent = readFileSync(removedPath, 'utf8')
   try {
   unlinkSync(removedPath)
   await apiJson(`${LIVE_URL}/api/knowledge/index`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: JOURNEY_DIR, label: 'Orchard Gateway journey' }),
+    body: JSON.stringify({ path: SERVER_JOURNEY_DIR, label: 'Orchard Gateway journey' }),
   })
 
   await page.goto(`/#/library/item/${encodeURIComponent(ids.completeItemId)}`)
@@ -389,7 +399,7 @@ journeyStep('step 8: file deletion, evidence compare, archive/trash/restore/perm
   const current = await apiJson(`${LIVE_URL}/api/library/evidence/${removedEvidence.id}/current`)
   expect(current.state).toBe('missing')
   const pointerItem = (await apiJson(`${LIVE_URL}/api/library/items/${ids.localPointersItemId}`)).item
-  const pointer = pointerItem.evidence.find((e) => e.filePath === removedPath)
+  const pointer = pointerItem.evidence.find((e) => e.filePath === removedEvidence.filePath)
   expect(pointer).toBeTruthy()
   expect(pointer.retainExcerpt).toBe(false)
   expect(pointer.excerpt || '').toBe('')
@@ -442,7 +452,7 @@ journeyStep('step 8: file deletion, evidence compare, archive/trash/restore/perm
     writeFileSync(removedPath, removedContent)
     await apiJson(`${LIVE_URL}/api/knowledge/index`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: JOURNEY_DIR, label: 'Orchard Gateway journey' }),
+      body: JSON.stringify({ path: SERVER_JOURNEY_DIR, label: 'Orchard Gateway journey' }),
     })
   }
   expect(readFileSync(RELEASE_PATH, 'utf8').length).toBeGreaterThan(0)
@@ -489,8 +499,10 @@ test('complete live journey and five named queries', async ({ page }) => {
   test.setTimeout(2_400_000)
   page.setDefaultTimeout(10_000)
   const health = await apiJson<{ aiConnectionId: string; activeModel: string }>(`${LIVE_URL}/api/health`)
-  expect(health.aiConnectionId).toBe('configured')
-  expect(health.activeModel).toBe('Gemma-4-26B-A4B-it-MTP-GGUF')
+  // The release runtime is the operator's choice; pin it to detect drift mid-run.
+  if (process.env.KEEPINDEX_LIVE_CONNECTION) expect(health.aiConnectionId).toBe(process.env.KEEPINDEX_LIVE_CONNECTION)
+  if (process.env.KEEPINDEX_LIVE_MODEL) expect(health.activeModel).toBe(process.env.KEEPINDEX_LIVE_MODEL)
+  prepareJourneyFixtures()
   const selectedSteps = process.env.KEEPINDEX_LIVE_STEP
     ? steps.filter((step) => step.name.startsWith(process.env.KEEPINDEX_LIVE_STEP!)) : steps
   expect(selectedSteps.length).toBeGreaterThan(0)
