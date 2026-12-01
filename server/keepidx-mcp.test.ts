@@ -106,3 +106,35 @@ describe('KeepIndex MCP server', () => {
     expect(output.every((line) => line.endsWith('\n'))).toBe(true)
   })
 })
+
+describe('KeepIndex MCP server robustness', () => {
+  it('answers non-object JSON lines with Invalid request and keeps serving', async () => {
+    const { server } = fakeApp()
+    const output: string[] = []
+    async function* input() {
+      yield 'null\n[]\n42\n"text"\n{"jsonrpc":"2.0","id":7,"method":"ping"}\n'
+    }
+    await serveStdio(server, input(), (line) => output.push(line))
+    const messages = output.map((line) => JSON.parse(line))
+    expect(messages.filter((message) => message.error?.code === -32600)).toHaveLength(4)
+    expect(messages.find((message) => message.id === 7)).toEqual({ jsonrpc: '2.0', id: 7, result: {} })
+  })
+
+  it('turns a failing handler into an internal error for that request id', async () => {
+    const output: string[] = []
+    const failing = { handle: async () => { throw new Error('boom') }, tools: [] } as unknown as Parameters<typeof serveStdio>[0]
+    async function* input() {
+      yield '{"jsonrpc":"2.0","id":3,"method":"ping"}\n'
+    }
+    await serveStdio(failing, input(), (line) => output.push(line))
+    expect(JSON.parse(output[0]!)).toEqual({ jsonrpc: '2.0', id: 3, error: { code: -32603, message: 'boom' } })
+  })
+
+  it('rejects unknown search sources instead of ignoring them', async () => {
+    const { server, calls } = fakeApp()
+    const result = await call(server, 'keepindex_search', { query: 'plan', sources: ['files', 'everything'] })
+    expect(result.result.isError).toBe(true)
+    expect(result.result.content[0]!.text).toContain('Unknown sources: "everything"')
+    expect(calls).toHaveLength(0)
+  })
+})

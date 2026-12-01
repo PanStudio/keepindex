@@ -152,8 +152,11 @@ export function createMcpServer(options: McpServerOptions) {
   async function search(args: Record<string, unknown>): Promise<ToolResult> {
     const query = typeof args.query === 'string' ? args.query.trim().slice(0, 1000) : ''
     if (!query) return errorResult('query is required')
-    const requested = Array.isArray(args.sources) ? args.sources.filter((value): value is SourceName => (ALL_SOURCES as readonly string[]).includes(value as string)) : []
-    const sources: SourceName[] = requested.length > 0 ? [...new Set(requested)] : [...LOCAL_SOURCES]
+    if (args.sources !== undefined && !Array.isArray(args.sources)) return errorResult(`sources must be an array of: ${ALL_SOURCES.join(', ')}`)
+    const requested = (args.sources as unknown[] | undefined) ?? []
+    const unknown = requested.filter((value) => !(ALL_SOURCES as readonly unknown[]).includes(value))
+    if (unknown.length > 0) return errorResult(`Unknown sources: ${unknown.map((value) => JSON.stringify(value)).join(', ')}. Use: ${ALL_SOURCES.join(', ')}.`)
+    const sources: SourceName[] = requested.length > 0 ? [...new Set(requested as SourceName[])] : [...LOCAL_SOURCES]
     const limit = boundedInt(args.limit, 10, 1, MAX_HITS)
 
     const settled = await Promise.allSettled(sources.map(async (target) => {
@@ -264,8 +267,12 @@ export function createMcpServer(options: McpServerOptions) {
     }
   }
 
-  async function handle(message: JsonRpcRequest): Promise<JsonRpcResponse | null> {
-    const id = message.id ?? null
+  async function handle(raw: unknown): Promise<JsonRpcResponse | null> {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } }
+    }
+    const message = raw as JsonRpcRequest
+    const id = typeof message.id === 'string' || typeof message.id === 'number' ? message.id : null
     const isNotification = message.id === undefined
     const reply = (result: unknown): JsonRpcResponse => ({ jsonrpc: '2.0', id, result })
     const fail = (code: number, text: string): JsonRpcResponse => ({ jsonrpc: '2.0', id, error: { code, message: text } })
@@ -308,7 +315,7 @@ export async function serveStdio(
 ): Promise<void> {
   const decoder = new TextDecoder()
   let buffer = ''
-  const pending: Promise<void>[] = []
+  const inFlight = new Set<Promise<void>>()
   const dispatch = (line: string) => {
     if (!line.trim()) return
     let message: unknown
@@ -318,9 +325,19 @@ export async function serveStdio(
       write(`${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })}\n`)
       return
     }
-    pending.push(server.handle(message as JsonRpcRequest).then((response) => {
-      if (response) write(`${JSON.stringify(response)}\n`)
-    }))
+    const requestId = message && typeof message === 'object' && !Array.isArray(message) && 'id' in message
+      ? (message as { id?: unknown }).id
+      : null
+    const task: Promise<void> = server.handle(message)
+      .then((response) => {
+        if (response) write(`${JSON.stringify(response)}\n`)
+      })
+      .catch((error: unknown) => {
+        const id = typeof requestId === 'string' || typeof requestId === 'number' ? requestId : null
+        write(`${JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: error instanceof Error ? error.message : 'Internal error' } })}\n`)
+      })
+      .finally(() => { inFlight.delete(task) })
+    inFlight.add(task)
   }
   for await (const chunk of input) {
     buffer += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true })
@@ -332,5 +349,5 @@ export async function serveStdio(
     }
   }
   dispatch(buffer)
-  await Promise.all(pending)
+  await Promise.all(inFlight)
 }
