@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pluginServerSourceDigest } from '../scripts/build-plugin-server'
+import { PLUGIN_SERVER_SOURCES, pluginServerSourceDigest } from '../scripts/build-plugin-server'
 
 const root = join(import.meta.dir, '..')
 const plugin = join(root, 'pancode')
@@ -10,6 +10,20 @@ describe('KeepIndex Agent Plugin', () => {
   it('ships a server.mjs built from the current MCP sources', () => {
     const banner = readFileSync(join(plugin, 'server.mjs'), 'utf8').split('\n', 2)[1] ?? ''
     expect(banner).toBe(`// source-sha256: ${pluginServerSourceDigest(root)}`)
+  })
+
+  it('digests every module the bundle contains', () => {
+    const bundled = [...readFileSync(join(plugin, 'server.mjs'), 'utf8').matchAll(/^\/\/ ([a-z][\w./-]*\.ts)$/gm)].map((match) => match[1])
+    expect(bundled.length).toBeGreaterThan(0)
+    for (const path of bundled) expect(PLUGIN_SERVER_SOURCES).toContain(path)
+  })
+
+  it('defaults to the loopback URL that the docs and the trust command name', () => {
+    const entry = readFileSync(join(root, 'cli/mcp-entry.ts'), 'utf8')
+    expect(entry).toContain("PLUGIN_DEFAULT_KEEPINDEX_URL = 'http://127.0.0.1:5173'")
+    expect(readFileSync(join(plugin, 'README.md'), 'utf8')).toContain('default `http://127.0.0.1:5173`')
+    expect(readFileSync(join(plugin, 'README.md'), 'utf8')).toContain('pancode mcp trust keepindex --allow 127.0.0.1:5173')
+    expect(readFileSync(join(plugin, 'skills/keepindex-grounded-search/SKILL.md'), 'utf8')).toContain('pancode mcp trust keepindex --allow 127.0.0.1:5173')
   })
 
   it('declares every component it names and classifies every tool as read', async () => {

@@ -16,7 +16,14 @@ declare const Bun: {
   }>
 }
 
-export const PLUGIN_SERVER_SOURCES = ['cli/mcp-entry.ts', 'cli/mcp-server.ts', 'cli/index.ts']
+// Every module the bundle contains; the bundle's own '// <path>' markers list them.
+export const PLUGIN_SERVER_SOURCES = [
+  'cli/mcp-entry.ts',
+  'cli/mcp-server.ts',
+  'cli/index.ts',
+  'server/inference-endpoint-policy.ts',
+  'server/local-service-policy.ts',
+]
 
 export function pluginServerSourceDigest(root: string): string {
   const hash = createHash('sha256')
