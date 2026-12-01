@@ -13,9 +13,11 @@ export function unsupportedEvidenceLiterals(
   for (const originalClaim of claims) {
     // Only the explicit question cutoff, restated as a cutoff, is a premise.
     // The same date asserted as a publication date must still be supported.
-    const claim = cutoff
-      ? originalClaim.replace(new RegExp(`\\bas of\\s+${cutoff}\\b`, 'gi'), 'at the requested cutoff')
-      : originalClaim
+    // A stated evidence gap or premise may also restate that cutoff.
+    const premiseLine = /^[\s>*_#-]*(?:unknown|task premise)\s*:/i.test(originalClaim)
+    const claim = !cutoff ? originalClaim
+      : premiseLine ? originalClaim.replaceAll(cutoff, 'the requested cutoff')
+        : originalClaim.replace(new RegExp(`\\bas of\\s+${cutoff}\\b`, 'gi'), 'at the requested cutoff')
     const ids = Array.from(claim.matchAll(/\[([LS]?\d+(?:\s*,\s*[LS]?\d+)*)\]/gi)).flatMap((match) => {
       const members = match[1].split(/\s*,\s*/).map((member) => member.toUpperCase())
       const prefix = /^[LS]/.test(members[0] ?? '') ? members[0][0] : ''

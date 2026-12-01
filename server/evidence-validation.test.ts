@@ -31,3 +31,20 @@ describe('citation support beyond identifier coverage', () => {
     expect(liveReleaseMismatch('latest widget-tool release', 'Latest version is 2.8.1 [1].', sources)).toBeNull()
   })
 })
+
+describe('question cutoff premises', () => {
+  const query = 'Compare the saved note and the live page as of 2026-08-28.'
+  const web = ['Live page text without any date.']
+
+  it('accepts the cutoff restated inside an Unknown: evidence gap', () => {
+    expect(unsupportedEvidenceLiterals(['Unknown: no source is dated 2026-08-28 [1].'], web, [], [], query)).toEqual([])
+  })
+
+  it('still rejects the cutoff asserted as a fact outside a premise or gap', () => {
+    expect(unsupportedEvidenceLiterals(['The page was updated on 2026-08-28 [1].'], web, [], [], query)).toEqual(['2026-08-28'])
+  })
+
+  it('still rejects an Unknown: line that introduces a different date', () => {
+    expect(unsupportedEvidenceLiterals(['Unknown: the page changed on 2026-08-21 [1].'], web, [], [], query)).toEqual(['2026-08-21'])
+  })
+})
