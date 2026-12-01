@@ -76,7 +76,9 @@ describe('deep research resilience', () => {
 
     expect(response.status).toBe(200)
     expect(stream).toContain('"type":"done"')
-    expect(outboundSearchQueries).toEqual(['privacy boundary study'])
+    // A thin pack may be broadened on other categories, but only with the user's own question.
+    expect(outboundSearchQueries.length).toBeGreaterThan(0)
+    expect(new Set(outboundSearchQueries)).toEqual(new Set(['privacy boundary study']))
     expect(outboundSearchQueries.join('\n')).not.toContain('PRIVATE_GAP_CANARY')
     expect(nonStreamingBodies).toHaveLength(2)
 
@@ -543,4 +545,57 @@ describe('research evidence pack', () => {
     expect(stream).toContain('"type":"error"')
     expect(stream).not.toContain('"type":"done"')
   }, 15_000)
+})
+
+describe('thin research web packs', () => {
+  it('broadens once on science and IT categories when general search returns too few sources', async () => {
+    const searches: Array<{ q: string; categories: string }> = []
+    let nonStreamingCalls = 0
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.includes('/search?')) {
+        const params = new URL(url).searchParams
+        const categories = params.get('categories') ?? 'general'
+        searches.push({ q: params.get('q') ?? '', categories })
+        const prefix = categories.includes('science') ? 'paper' : categories.includes('it') ? 'repo' : 'page'
+        const count = categories === 'general' ? 2 : 3
+        return jsonResponse({
+          results: Array.from({ length: count }, (_, index) => ({
+            title: `Chunking evaluation ${prefix} ${index}`,
+            url: `https://${prefix}${index}.example/chunking-evaluation`,
+            content: 'Chunking evaluation compares retrieval quality across chunk sizes.',
+          })),
+        })
+      }
+      if (url.includes('/v1/chat/completions')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { stream?: boolean }
+        if (!body.stream) {
+          nonStreamingCalls += 1
+          return nonStreamingCalls === 1
+            ? jsonResponse({ choices: [{ message: { content: '{"subQuestions":["chunking evaluation retrieval quality"]}' } }] })
+            : jsonResponse({ choices: [{ message: { content: '{"summary":"Evidence collected.","gaps":[]}' } }] })
+        }
+        return new Response(
+          'data: {"choices":[{"delta":{"content":"Chunking evaluation compares retrieval quality [1]."}}]}\n\n' +
+          'data: [DONE]\n\n',
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+        )
+      }
+      return jsonResponse({}, 404)
+    }) as typeof fetch
+
+    const response = await app.request('/api/research', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'chunking evaluation retrieval quality' }),
+    })
+    const stream = await response.text()
+    const sourceLine = stream.split('\n').find((line) => line.includes('"type":"sources"'))!
+    const sources = JSON.parse(sourceLine.slice('data: '.length)) as { data: { web: unknown[] } }
+
+    const broadening = searches.filter((search) => search.categories !== 'general')
+    expect(broadening.map((search) => search.categories).sort()).toEqual(['it', 'science'])
+    expect(broadening.every((search) => search.q === 'chunking evaluation retrieval quality')).toBe(true)
+    expect(sources.data.web.length).toBeGreaterThanOrEqual(5)
+  })
 })
