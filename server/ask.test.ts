@@ -792,7 +792,7 @@ describe('same-origin evidence', () => {
         systemPrompt = body.messages?.[0]?.content ?? ''
         userPrompt = body.messages?.at(-1)?.content ?? ''
         return new Response(
-          'data: {"choices":[{"delta":{"content":"The guide prefers a fixed workflow first [1]."}}]}\n\n' +
+          'data: {"choices":[{"delta":{"content":"The live page is at `https://docs.lattice.example/engineering/lattice-routing-guide` and prefers a fixed workflow first [1]. The saved copy [L1] names `Lattice routing guide.md` as its file."}}]}\n\n' +
           'data: [DONE]\n\n',
           { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
         )
@@ -812,5 +812,7 @@ describe('same-origin evidence', () => {
     expect(sources.data.local[0]?.sameOrigin).toEqual({ webSource: 1, match: 'moved' })
     expect(userPrompt).toContain('[saved copy of web source [1]; the page has since moved to that address]')
     expect(systemPrompt).toContain('Never present the pair as independent corroboration')
+    expect(stream).toContain('"type":"done"')
+    expect(stream).not.toContain('Cited evidence does not contain')
   })
 })

@@ -6512,8 +6512,9 @@ Answer only this question using the supplied evidence. Cite every factual senten
         }
         const unsupportedLiterals = unsupportedEvidenceLiterals(
           [...collectGroundingClaimSegments(normalizeGroundingProse(answerText)), ...claimLines(answerText)],
-          webForPrompt.map((source) => `${source.title} ${source.snippet.slice(0, MAX_WEB_SNIPPET_CHARS)}`),
-          localForPrompt.map((source) => source.content.slice(0, MAX_LOCAL_SNIPPET_CHARS)),
+          // The prompt shows each source's address and name, so quoting them is supported.
+          webForPrompt.map((source) => `${source.title} ${source.url} ${source.snippet.slice(0, MAX_WEB_SNIPPET_CHARS)}`),
+          localForPrompt.map((source) => `${source.fileName} ${compactFilePath(source.filePath)} ${source.content.slice(0, MAX_LOCAL_SNIPPET_CHARS)}`),
           savedForPrompt.map((source) => `${source.title} ${source.text.slice(0, MAX_LOCAL_SNIPPET_CHARS)}`),
           query
         )
