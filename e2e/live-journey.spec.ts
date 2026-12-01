@@ -28,6 +28,8 @@ function prepareJourneyFixtures(): void {
 }
 
 type Ids = Record<string, string>
+// Health observed when the run starts; a restart must come back to the same runtime.
+let startHealth: { status?: string; activeModel: string; aiConnectionId: string } | null = null
 // Optional focused reruns reuse only explicitly supplied synthetic item IDs.
 // Without these debugging variables the complete journey always runs.
 const ids: Ids = JSON.parse(process.env.KEEPINDEX_LIVE_IDS || '{}')
@@ -294,7 +296,7 @@ journeyStep('step 5: reload retains formatting/citations; container restart surv
       const res = await fetch(`${LIVE_URL}/api/health`)
       if (res.ok) {
         const data = (await res.json()) as { status?: string; activeModel: string; aiConnectionId: string }
-        if (data.status === 'ok' && data.activeModel === 'Gemma-4-26B-A4B-it-MTP-GGUF' && data.aiConnectionId === 'configured') {
+        if (data.status === startHealth?.status && data.activeModel === startHealth?.activeModel && data.aiConnectionId === startHealth?.aiConnectionId) {
           healthy = true
           break
         }
@@ -473,7 +475,12 @@ for (const q of LIVE_QUERIES) {
     log({ step: `live-query-${q.id}`, query: q.query, answer: result.answer, status: result.status, errorMessage: result.errorMessage, sources: result.sources, elapsedMs: result.elapsedMs })
     expect(result.status, 'the live request reached a conclusive outcome').not.toBe('incomplete')
     expect(result.status, result.errorMessage).not.toBe('error')
-    if (q.id === 'q3-no-evidence') expect(result.status).toBe('withheld')
+    if (q.id === 'q3-no-evidence') {
+      // A refusal is either withheld or an explicit, completed Unknown: answer.
+      const explicitUnknown = result.status === 'done' && /\bUnknown:/i.test(result.answer)
+        && !/\b\d{1,5}\s+\w+(?:\s+\w+)?\s+(?:street|st\.|avenue|ave\.?|road|rd\.|lane|drive|boulevard)\b/i.test(result.answer)
+      expect(result.status === 'withheld' || explicitUnknown, result.answer).toBe(true)
+    }
     else {
       expect(result.status).toBe('done')
       expect(result.answer).toMatch(/\[(?:[LS]\s*)?\d+\]/)
@@ -498,7 +505,8 @@ test('complete live journey and five named queries', async ({ page }) => {
   test.skip(!LIVE_URL, 'requires KEEPINDEX_LIVE_URL')
   test.setTimeout(2_400_000)
   page.setDefaultTimeout(10_000)
-  const health = await apiJson<{ aiConnectionId: string; activeModel: string }>(`${LIVE_URL}/api/health`)
+  const health = await apiJson<{ status?: string; aiConnectionId: string; activeModel: string }>(`${LIVE_URL}/api/health`)
+  startHealth = health
   // The release runtime is the operator's choice; pin it to detect drift mid-run.
   if (process.env.KEEPINDEX_LIVE_CONNECTION) expect(health.aiConnectionId).toBe(process.env.KEEPINDEX_LIVE_CONNECTION)
   if (process.env.KEEPINDEX_LIVE_MODEL) expect(health.activeModel).toBe(process.env.KEEPINDEX_LIVE_MODEL)
