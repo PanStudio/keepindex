@@ -57,6 +57,11 @@ KeepIndex v1.2 introduces the Collections v2 subsystem, a persistent SQLite FTS5
 
 * **Local citation repair**: zero-citation Ask drafts receive one bounded source-aware repair, with valid-identifier, lexical-support, structure, length, and coverage checks. The 80% gate remains unchanged. Unsupported drafts remain withheld.
 * **Evidence freshness and admission**: release-list hydration respects explicit date cutoffs; hydrated primary text replaces stale discovery snippets; local and saved evaluation fixtures are excluded from ordinary factual answers. Mixed private/public questions retain their private subject during retrieval. ISO publication timestamps are checked as literals, closing the gap exposed by the live same-name project release query.
+* **Gateway thinking control**: a LiteLLM gateway ignores `chat_template_kwargs`, so KeepIndex also sends `reasoning_effort: "none"` when thinking is off.
+* **Complete multi-part answers**: Ask synthesis answers each part of a multi-part question in its own terms, defines named forms, states how a source-use limit was applied, and keeps section names out of citation brackets.
+* **Literal gate precision**: a question's own cutoff date is a premise inside `Unknown:` and `Task premise:` statements, and each version or date is checked against the citation of its own sentence.
+* **Embedding routing**: a connection's embedding model stays on that connection; the environment model reaches other connections only through an explicit `KEEPINDEX_EMBEDDING_URL`.
+* **Omnibar overlays**: opening the Collections scope closes the history dropdown that used to cover it.
 * **Provider toggles**: updating an enabled flag preserves inherited settings, including the Docker SearXNG URL, and resets stale circuit/cache state.
 
 * **Absolute Local Evidence Admission (KIX-01)**: added absolute term-coverage floor checking alongside relative BM25 normalization, preventing irrelevant vault chunks from scoring an artificial 1.0 against empty topic domains.
@@ -71,7 +76,7 @@ KeepIndex v1.2 introduces the Collections v2 subsystem, a persistent SQLite FTS5
 
 ## Known Limitations
 
-* **Release validation is blocked**: the latest unchanged live correctness corpus still scores **0/5** on `configured` / `Gemma-4-26B-A4B-it-MTP-GGUF`. Citations now appear, but missing requested details, wrong-topic content, and invalid source identifiers remain. An intermediate 2/5 run included circular saved-fixture evidence and was rejected during manual review. The release has not been cut; see [the validation report](RELEASE-CANDIDATE-REPORT-1.2.md).
+* **Correctness corpus not yet 5/5**: on a remote LiteLLM gateway model (December 1, 2026) the unchanged corpus passes seasons, Bun and HTTP reliably; the research case passes in some runs and the fusion case is substantively right but misses the harness phrasing. The September local Lemonade default scored 0/5 and has not been re-measured. See the release report.
 * **Local tiers require quality validation**: E2B routing worked but its simple grounded lookup was withheld. A Qwen deep request reached the intended thinking model but exceeded the original three-minute timeout. Deep requests now have a bounded ten-minute inference allowance; a subsequent 319-second probe spent its response budget on reasoning and still returned no answer. These models are configurable choices, not validated application defaults.
 * **Conversation continuity depends on accepted answers**: a withheld or missing parent cannot start a follow-up. The frontend and backend continuation tests pass; the local live continuity probe could not proceed because its initial answer was withheld.
 * **Benchmark Harness Observation Stall**: during synthetic 160,000-chunk benchmark runs, the benchmark harness process experienced an unhandled observation loop stall at the exact millisecond of index completion. While the KeepIndex server remained responsive (answering HTTP requests in under 20 ms), the harness required an internal watchdog timer to complete reporting.

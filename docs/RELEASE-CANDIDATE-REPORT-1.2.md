@@ -1,5 +1,24 @@
 # KeepIndex v1.2 Release Candidate Report
 
+## December 1, 2026 validation on the PanStudio branch
+
+Runtime: Docker Desktop on a Windows/WSL2 workstation, the full Compose stack (KeepIndex and SearXNG), the maintainer's Obsidian vault mounted read-only (2,233 files, 29,891 chunks indexed), and the maintainer's remote LiteLLM gateway selected as the AI connection with `dynamo/gemma-4-26b-a4b-it` for answers and `dynamo/text-embedding-nomic-embed-text-v2-moe` for embeddings. The September local Lemonade default was not re-measured. No vault content is recorded in this repository.
+
+| Check | Result |
+| --- | --- |
+| `bun run test` | **813 pass, 0 fail** |
+| `bun run typecheck` | Passed |
+| `bun run test:e2e --workers=2` | **14 passed**, including a new regression for the omnibar history overlay |
+| Full live journey (`--project=live`) | **Passed: all nine steps and all five named queries** in one traversal (1.9 min) |
+| Website `npm run check` / `npm run build` | 0 errors; 7 pages; GitHub Pages workflow added |
+| `bun run test:corpus` (unchanged questions, expectations, 80% threshold) | 0/5 before fixes; 2–4/5 per run after them. Last five runs: seasons 4/5, Bun 5/5, HTTP 4/5, research 2/5, fusion 0/5 |
+
+Fixes behind these numbers: LiteLLM ignores `chat_template_kwargs`, so a disabled thinking switch now also travels as `reasoning_effort: "none"` once the gateway identifies itself; Ask synthesis lists the question's own parts and must answer each in the question's terms, define named forms, state how a source-use limit was applied, and keep section names out of citation brackets; the literal gate treats the question's cutoff as a premise inside `Unknown:` and `Task premise:` statements and binds each literal to the citation of its own sentence; embedding models stay on the connection that configured them; the shared index budget is sized for FTS5 (40,000 files, 250,000 chunks) and a full budget refuses a new resource instead of silently indexing nothing; the omnibar history dropdown no longer covers the Collections scope menu.
+
+Manual reading of the remaining corpus failures: fusion answers consistently state that the saved clipping and the live page are not independent corroboration, using phrasings such as "not treated as independent corroboration" or "non-corroborating", and report no substantive disagreement in words the harness regexes do not accept. Research variance comes from retrieval: some runs receive fewer than five web sources from SearXNG or do not admit the vault's chunking note, and one run fell below the 80% coverage gate. The harness was not changed to accept these answers.
+
+Verdict: the operational journey, unit, browser and website gates pass; the unchanged corpus does not yet pass 5/5. Cutting v1.2.0 with this limit documented, or holding it for further retrieval work on the research case, is the maintainer's decision.
+
 Branch `release/v1.2`, implementation committed as `ce1cdde`, continued from `d45ea33`. Acceptance contract: `docs/CLAUDE-CODE-V1.2-HANDOFF.md`. The user expanded v1.2 to include local model tiers and a frontend/backend follow-up redesign.
 
 ## Bottom line
