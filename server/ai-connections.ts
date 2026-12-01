@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { LocalInferenceTransport } from './inference-adapter'
 import { requireInferenceEndpoint, resolveInferenceAdapter, type InferenceProviderRequest } from './inference-endpoint-policy'
 import { isSameMachineService } from './local-service-policy'
+import { readKeepIndexEnvironment } from './environment'
 
 export type ConnectionModel = { id: string; aliases: string[]; tags: string[]; isReasoning: boolean }
 export type AiConnectionConfig = {
@@ -37,7 +38,7 @@ export function describeAiConnection(connection: AiConnection) {
   return { id: connection.id, name: connection.name, url: connection.url, provider: connection.provider,
     scope: isSameMachineService(new URL(connection.url).hostname, 'inference') ? 'local' as const : 'remote' as const,
     intelligence: connection.intelligence, hasApiKey: Boolean(connection.apiKey), defaultModel: connection.defaultModel ?? '',
-    embeddingModel: connection.embeddingModel ?? '', modelCount: connection.models.length }
+    embeddingModel: connection.embeddingModel ?? readKeepIndexEnvironment('EMBEDDING_MODEL') ?? '', modelCount: connection.models.length }
 }
 
 export class AiConnections {

@@ -83,6 +83,7 @@ import {
   type RefreshResult,
 } from './local-index'
 import { readKeepIndexEnvironment } from './environment'
+import { requireInferenceEndpoint } from './inference-endpoint-policy'
 import {
   getInferenceResponseModel,
 } from './inference-adapter'
@@ -1137,17 +1138,21 @@ function cosineSimilarity(left: readonly number[], right: readonly number[]): nu
 }
 
 async function fetchLocalEmbeddings(inputs: string[], signal: AbortSignal): Promise<number[][]> {
-  if (!ai().embeddingModel || inputs.length === 0) return []
+  const embeddingModel = ai().embeddingModel || readKeepIndexEnvironment('EMBEDDING_MODEL')
+  if (!embeddingModel || inputs.length === 0) return []
+  const configuredUrl = readKeepIndexEnvironment('EMBEDDING_URL')
+  const useConfiguredUrl = Boolean(configuredUrl && (!ai().embeddingModel || ai().embeddingModel === readKeepIndexEnvironment('EMBEDDING_MODEL')))
+  const embeddingUrl = useConfiguredUrl ? requireInferenceEndpoint(configuredUrl!).replace(/\/v1$/, '') : ai().url
   const timed = createTimeoutSignal(signal, 12_000)
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' }
-    if (ai().apiKey) headers.Authorization = `Bearer ${ai().apiKey}`
-    const response = await fetch(`${ai().url}/v1/embeddings`, {
+    if (!useConfiguredUrl && ai().apiKey) headers.Authorization = `Bearer ${ai().apiKey}`
+    const response = await fetch(`${embeddingUrl}/v1/embeddings`, {
       method: 'POST',
       redirect: LOCAL_INFERENCE_REDIRECT_POLICY,
       signal: timed.signal,
       headers,
-      body: JSON.stringify({ model: ai().embeddingModel, input: inputs }),
+      body: JSON.stringify({ model: embeddingModel, input: inputs }),
     })
     if (!response.ok) return []
     const payload = await response.json() as {
@@ -1173,18 +1178,21 @@ async function rerankLocalEvidenceWithEmbeddings(
   candidates: KnowledgeSearchResult[],
   signal: AbortSignal
 ): Promise<{ results: KnowledgeSearchResult[]; mode: 'embedding-rerank' | 'keyword'; warning?: string }> {
-  if (!ai().embeddingModel || candidates.length < 2) {
+  const embeddingModel = ai().embeddingModel || readKeepIndexEnvironment('EMBEDDING_MODEL')
+  if (!embeddingModel || candidates.length < 2) {
     return {
       results: candidates,
       mode: 'keyword',
-      ...(!ai().embeddingModel ? { warning: 'No local embedding model is configured.' } : {}),
+      ...(!embeddingModel ? { warning: 'No local embedding model is configured.' } : {}),
     }
   }
   try {
+    const gemma = embeddingModel.toLowerCase().includes('embeddinggemma-2')
     const vectors = await fetchLocalEmbeddings([
-      `search_query: ${query}`,
-      ...candidates.map((candidate) =>
-        `search_document: ${candidate.fileName}\n${truncateText(candidate.content, 1800)}`
+      gemma ? `task: search result | query: ${query}` : `search_query: ${query}`,
+      ...candidates.map((candidate) => gemma
+        ? `title: ${candidate.fileName} | text: ${truncateText(candidate.content, 1800)}`
+        : `search_document: ${candidate.fileName}\n${truncateText(candidate.content, 1800)}`
       ),
     ], signal)
     if (vectors.length !== candidates.length + 1) {
