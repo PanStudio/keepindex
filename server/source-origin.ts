@@ -21,28 +21,44 @@ export function extractSourceUrl(text: string): string | undefined {
   }
 }
 
-function urlParts(raw: string): { host: string; path: string; slug: string } | null {
+const TRACKING_PARAM = /^(?:utm_[a-z]+|fbclid|gclid|mc_cid|mc_eid|ref|ref_src)$/i
+
+function urlParts(raw: string): { host: string; path: string; query: string; slug: string } | null {
   try {
     const url = new URL(raw)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
     const path = url.pathname.replace(/\/+$/, '').toLowerCase() || '/'
+    // The query identifies the page on many sites (?id=, ?v=, ?title=), so it
+    // is part of identity; only tracking parameters are dropped.
+    const query = [...url.searchParams.entries()]
+      .filter(([key]) => !TRACKING_PARAM.test(key))
+      .map(([key, value]) => `${key}=${value}`)
+      .sort()
+      .join('&')
     const slug = path.split('/').filter(Boolean).pop() ?? ''
-    return { host: url.hostname.toLowerCase().replace(/^www\./, ''), path, slug }
+    return { host: url.hostname.toLowerCase().replace(/^www\./, ''), path, query, slug }
   } catch {
     return null
   }
 }
 
+/** A final path segment specific enough to identify one article: several
+ * words, mostly letters, no query doing the identifying. */
+function isDescriptiveSlug(slug: string): boolean {
+  const words = slug.replace(/\.[a-z0-9]{1,5}$/, '').split(/[-_]+/).filter(Boolean)
+  return slug.length >= MIN_SLUG_LENGTH && words.length >= 3 && words.every((word) => /^[a-z][a-z0-9]*$/.test(word))
+}
+
 export type OriginMatch = 'exact' | 'moved'
 
-/** exact: same host and path. moved: same host and the same distinctive final
- * path segment, as when a site reorganizes its sections. */
+/** exact: same host, path and identifying query. moved: same host and the
+ * same descriptive article slug under a different section, with no query. */
 export function matchOrigin(savedUrl: string, webUrl: string): OriginMatch | null {
   const saved = urlParts(savedUrl)
   const live = urlParts(webUrl)
   if (!saved || !live || saved.host !== live.host) return null
-  if (saved.path === live.path) return 'exact'
-  if (saved.slug.length >= MIN_SLUG_LENGTH && saved.slug === live.slug) return 'moved'
+  if (saved.path === live.path) return saved.query === live.query ? 'exact' : null
+  if (!saved.query && !live.query && saved.slug === live.slug && isDescriptiveSlug(saved.slug)) return 'moved'
   return null
 }
 
