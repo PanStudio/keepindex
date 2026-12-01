@@ -763,3 +763,54 @@ describe('useful evidence when the selected model fails', () => {
     expect((await response.json()).takeaways).toEqual([first])
   })
 })
+
+describe('same-origin evidence', () => {
+  it('labels a vault clipping of a moved web page as a saved copy, not corroboration', async () => {
+    __test__.setKnowledgeIndex([{
+      id: 'vault:clip',
+      filePath: '/home/user/vault/Clippings/Lattice routing guide.md',
+      fileName: 'Lattice routing guide.md',
+      content: '---\ntitle: Lattice routing guide\nsource: "https://docs.lattice.example/research/lattice-routing-guide"\ncreated: 2024-12-25\n---\nLattice routing guide: prefer a fixed workflow before adding a routing agent.',
+      startLine: 1,
+      endLine: 6,
+    }])
+    let systemPrompt = ''
+    let userPrompt = ''
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url.includes('/search?')) {
+        return new Response(JSON.stringify({
+          results: [{
+            title: 'Lattice routing guide',
+            url: 'https://docs.lattice.example/engineering/lattice-routing-guide',
+            content: 'Lattice routing guide: prefer a fixed workflow before adding a routing agent.',
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (url.includes('/v1/chat/completions')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { messages?: Array<{ role: string; content: string }> }
+        systemPrompt = body.messages?.[0]?.content ?? ''
+        userPrompt = body.messages?.at(-1)?.content ?? ''
+        return new Response(
+          'data: {"choices":[{"delta":{"content":"The guide prefers a fixed workflow first [1]."}}]}\n\n' +
+          'data: [DONE]\n\n',
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+        )
+      }
+      return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } })
+    }) as typeof fetch
+
+    const response = await app.request('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'What does the Lattice routing guide say about a fixed workflow before a routing agent?', requestId: `origin-${crypto.randomUUID()}` }),
+    })
+    const stream = await response.text()
+    const sourceLine = stream.split('\n').find((line) => line.includes('"type":"sources"'))!
+    const sources = JSON.parse(sourceLine.slice('data: '.length)) as { data: { local: Array<{ sameOrigin?: unknown }> } }
+
+    expect(sources.data.local[0]?.sameOrigin).toEqual({ webSource: 1, match: 'moved' })
+    expect(userPrompt).toContain('[saved copy of web source [1]; the page has since moved to that address]')
+    expect(systemPrompt).toContain('Never present the pair as independent corroboration')
+  })
+})
