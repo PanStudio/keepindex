@@ -1,0 +1,24 @@
+{
+  "timestamp": "2026-09-12T00:37:01.893Z",
+  "status": "ok",
+  "healthScore": 93,
+  "aiConnectionId": "configured",
+  "activeModel": "Gemma-4-26B-A4B-it-MTP-GGUF",
+  "aiConnectionScope": "local",
+  "searxng": true,
+  "llm": true,
+  "lemonadeOptions": {
+    "ctx_size": 262144,
+    "llamacpp_args": "--min-p 0.0 --parallel 4 --repeat-penalty 1.0 --spec-draft-n-max 2 --spec-type draft-mtp --temp 1.0 --top-k 20 --top-p 0.95",
+    "llamacpp_backend": "rocm",
+    "merge_args": true
+  },
+  "activeLibraryItems": 0,
+  "intelligence": {
+    "enabled": false,
+    "quick": "Gemma-4-E2B-QAT",
+    "balanced": "Gemma-4-26B-A4B-it-MTP-GGUF",
+    "deep": "Qwen3.8-27B-GGUF"
+  },
+  "implementationCommit": "ce1cdde"
+}

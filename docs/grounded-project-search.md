@@ -24,4 +24,4 @@ Short answers have no redundant takeaway section. Longer answers can expose exis
 
 Automated regressions cover subject preservation, unrelated same-name products, generic “features” pages, public repository hydration, repository substitution, local-only reads, stale-file refresh, symlink boundaries, invented versions with valid-looking citations, useful excerpt fallback, and browser-store rejection handling. The `/api/ask/stream` facade is exercised in the fallback integration test.
 
-Live acceptance requires checking the resulting claims against the actual selected sources. A passing citation score alone is insufficient. See `docs/validation/2026-09-11-grounded-search.md` for the measured ZBook deployment results and remaining limits.
+Live acceptance requires checking the resulting claims against the actual selected sources. A passing citation score alone is insufficient. See `docs/validation/2026-09-11-grounded-search.md` for the measured Windows/WSL2 workstation results and remaining limits.

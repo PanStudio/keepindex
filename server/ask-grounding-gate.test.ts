@@ -229,6 +229,39 @@ describe('post-generation grounding gate on /api/ask', () => {
     expect(record.outcome).not.toBe('succeeded')
   }, 15_000)
 
+  it('repairs an uncited draft with supported citations and persists the replacement', async () => {
+    const requestId = `grounding-repair-${crypto.randomUUID()}`
+    const draft = 'SQLite WAL lets readers proceed while a single writer appends frames.'
+    const repaired = 'SQLite WAL lets readers proceed while a single writer appends frames [1].'
+    let calls = 0
+    globalThis.fetch = scriptedLlm({ draft, repairReply: repaired, onLlmCall: () => { calls += 1 } })
+    const response = await app.request('/api/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'SQLite WAL reader writer concurrency', requestId }),
+    })
+    const stream = await response.text()
+    const { record } = await (await app.request(`/api/queries/${requestId}`)).json() as { record: AskRecord }
+    expect(calls).toBe(2)
+    expect(stream).toContain('"type":"answer_replace"')
+    expect(record.outcome).toBe('succeeded')
+    expect(record.answerText).toBe(repaired)
+    expect(record.citationIds).toEqual(['1'])
+    expect(record.grounding.citationCoveragePct).toBe(100)
+  })
+
+  it('rejects a repair attaching an unrelated source to an uncited claim', async () => {
+    const requestId = `grounding-repair-unrelated-${crypto.randomUUID()}`
+    globalThis.fetch = scriptedLlm({ draft: 'Penguins migrate annually.', repairReply: 'Penguins migrate annually [1].' })
+    const response = await app.request('/api/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'SQLite WAL reader writer concurrency', requestId }),
+    })
+    await response.text()
+    const { record } = await (await app.request(`/api/queries/${requestId}`)).json() as { record: AskRecord }
+    expect(record.outcome).toBe('no_evidence')
+    expect(record.citationIds).toEqual([])
+  })
+
   it('leaves a well-grounded answer citing only real identifiers untouched', async () => {
     const requestId = `grounding-gate-control-${crypto.randomUUID()}`
     const draft = [

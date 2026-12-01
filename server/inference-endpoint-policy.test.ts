@@ -26,7 +26,7 @@ describe('configured inference endpoint policy', () => {
     ['https://api.example.com/v1#secret', 'query-or-fragment-forbidden'],
     ['not-a-url', 'invalid-url'],
   ]
-  for (const url of ['http://100.124.181.9:4000', 'http://192.168.1.20:8080', 'https://api.openai.com/v1', 'https://custom.example/v1']) {
+  for (const url of ['http://100.64.0.10:4000', 'http://192.168.1.20:8080', 'https://api.openai.com/v1', 'https://custom.example/v1']) {
     it(`accepts an explicitly configured remote endpoint ${url}`, () => expect(inspectInferenceEndpoint(url).allowed).toBe(true))
   }
 

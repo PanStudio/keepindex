@@ -132,7 +132,7 @@ describe('grounded answer degradation', () => {
         const body = JSON.parse(String(init?.body ?? '{}')) as {
           messages?: Array<{ role: string; content: string }>
         }
-        synthesisPrompt = body.messages?.[0]?.content ?? ''
+        synthesisPrompt = body.messages?.map((message) => message.content ?? '').join('\n') ?? ''
         return new Response(
           [
             'data: {"choices":[{"delta":{"content":"A checkpoint copies completed WAL frames back into the main database [L1]."}}]}',
@@ -447,7 +447,8 @@ describe('grounded answer degradation', () => {
     const stream = await response.text()
 
     expect(searchedFor).toBe('SQLite WAL versus rollback journal concurrency')
-    expect(userPrompt).toBe('How does it compare?')
+    expect(userPrompt).toContain('Question: How does it compare?')
+    expect(userPrompt).not.toContain('Question: SQLite WAL versus rollback journal concurrency')
     expect(stream).toContain('https://sqlite.org/wal.html')
     expect(stream).toContain('"type":"done"')
   })

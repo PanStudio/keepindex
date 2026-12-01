@@ -29,7 +29,7 @@ describe('real-shaped retrieval regression corpus', () => {
 
     const serialized = JSON.stringify(corpus).toLowerCase()
     expect(serialized).not.toContain('private owner name')
-    expect(serialized).not.toContain('clio coder')
+    expect(serialized).not.toContain('lyra coder')
 
     for (const testCase of corpus.cases) {
       expect(testCase.webCandidates).toHaveLength(18)

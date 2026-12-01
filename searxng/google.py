@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Modified for KeepIndex on 2026-09-11 from SearXNG image 2026.8.28 (searx/engines/google.py).
+# Modification notice pursuant to AGPL-3.0 §5:
+# 1. Removed the NokiaN72 user agent from nokia_useragents because Google redirects it to /sorry.
+# 2. Added detect_google_sorry to raise SearxEngineCaptchaException on Google sorry/CAPTCHA pages and redirects.
+# 3. Invoked detect_google_sorry from wml_dom before parsing XML and HTML responses.
 """This is the implementation of the Google WEB engine.  Some of this
 implementations (manly the :py:obj:`get_google_info`) are shared by other
 engines:

@@ -1,39 +1,14 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAppStore } from '@/stores/app-store'
-import { useFocusStore } from '@/stores/focus-store'
-import { useJourneyStore } from '@/stores/journey-store'
 import { cn } from '@/lib/utils'
-import { extendRetrievalContext } from '@/lib/retrieval-context'
 
 export function RelatedQuestionsPanel() {
   const relatedQuestions = useAppStore((s) => s.relatedQuestions)
   const relatedQuestionsLoading = useAppStore((s) => s.relatedQuestionsLoading)
   const relatedQuestionsStatus = useAppStore((s) => s.relatedQuestionsStatus)
-  const streamAnswer = useAppStore((s) => s.streamAnswer)
-  const setMode = useAppStore((s) => s.setMode)
-  const query = useAppStore((s) => s.query)
-  const activeRetrievalQuery = useAppStore((s) => s.activeRetrievalQuery)
-  const answer = useAppStore((s) => s.answer)
-  const focusOmnibar = useFocusStore((s) => s.focusOmnibar)
-
+  const continueConversation = useAppStore((s) => s.continueConversation)
   function handleClick(question: string) {
-    const handoffContext = answer.trim()
-      ? `Follow-up from prior answer.\nOriginal question: ${query}\nPrevious answer: ${answer.slice(0, 1500)}`
-      : query.trim()
-        ? `Follow-up from prior question: ${query}`
-        : ''
-    useJourneyStore.getState().addNode({
-      mode: 'ai',
-      action: 'followup_clicked',
-      query: question,
-      metadata: { parentQuery: query, hadParentAnswer: !!answer.trim() },
-    })
-    setMode('ai')
-    void streamAnswer(question, {
-      handoffContext,
-      retrievalQuery: extendRetrievalContext(activeRetrievalQuery || query, question),
-    })
-    focusOmnibar()
+    void continueConversation(question)
   }
 
   if (relatedQuestionsLoading) {

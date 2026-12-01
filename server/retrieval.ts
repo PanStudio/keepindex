@@ -155,7 +155,10 @@ export function projectReleaseSubject(input: string): string | null {
   if (handle) return handle.replace(/^@/, '').split('/')[1]
   const match = /\b(?:latest|current|newest)\s+(?:(?:on|about|stable|release|version|of|for)\s+)*([a-z][a-z0-9_.+-]*(?:\s+[a-z][a-z0-9_.+-]*){0,2}?)\s+(?:releases?|features?|version|updates?)\b/i.exec(input)
     ?? /^([a-z][a-z0-9_.+-]*)\s+(?:latest|current|release|features|changelog|version)\b/i.exec(input)
-  const compound = /\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/i.exec(input)?.[0]
+  // A hyphenated header/capability in a later question is not the release
+  // subject (for example "my gateway's release? ... Retry-After ...").
+  const firstQuestion = input.split(/\?(?:\s+|$)|[;\n]+|\.(?=\s+[A-Z])/, 1)[0]
+  const compound = /\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/i.exec(firstQuestion)?.[0]
   const subject = (match?.[1] ?? (compound && !/^(?:up-to-date|as-of|first-party)$/i.test(compound) ? compound : undefined))?.toLowerCase()
   return subject && tokenizeQuery(subject).length > 0 && !/^(?:the|news|software|product|project|release|features|updates|my|this|our)(?:\s|$)/.test(subject) ? subject : null
 
@@ -350,7 +353,17 @@ export function deriveLocalRetrievalQueries(input: string, limit = 3): string[] 
     (match) => (match[1] ?? '').replace(/\.md$/i, '').trim()
   ).filter(Boolean)
   const title = quoted[0]
-  if (!title) return [derivePrimaryRetrievalQuery(original) || original]
+  if (!title) {
+    // Mixed questions can contain a private subject followed by an unrelated
+    // public specification. Preserve each question's retrieval subject instead
+    // of letting a short later RFC clause displace the private one entirely.
+    const privateSubject = /\b(?:my|our)\s+([A-Z][\w-]+(?:\s+[A-Z][\w-]+){0,3})/.exec(original)?.[1]
+    const questions = original.split(/\?(?:\s+|$)|[;\n]+|\.(?=\s+[A-Z])/)
+      .map((clause) => clause.trim())
+      .filter((clause) => clause && !/^(?:cite|quote|do not|exclude|verify|report)\b/i.test(clause))
+      .map((clause) => derivePrimaryRetrievalQuery(clause) || clause)
+    return [...new Set([privateSubject, ...questions, derivePrimaryRetrievalQuery(original)].filter((value): value is string => !!value))].slice(0, boundedLimit)
+  }
 
   const titleTerms = new Set(tokenizeQuery(title))
   const sourceControlTerms = new Set([

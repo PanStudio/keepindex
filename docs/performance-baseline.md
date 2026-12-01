@@ -25,8 +25,9 @@ Outcome distribution: four succeeded, five failed the grounding gate with
 ## Optimization results
 
 The same ten-query corpus was rerun sequentially after each change set. Raw
-reports were saved outside the repository at `/tmp/keepindex-profile-stage1.json`,
-`/tmp/keepindex-profile-stage2.json`, and `/tmp/keepindex-profile-stage3.json`.
+reports were saved outside the repository in a scratch directory
+(`keepindex-profile-stage1.json`, `keepindex-profile-stage2.json`, and
+`keepindex-profile-stage3.json`).
 
 | Run | Mean end to end | Mean first event | Mean first visible token | Outcomes (success / no evidence / interrupted) |
 | --- | ---: | ---: | ---: | ---: |

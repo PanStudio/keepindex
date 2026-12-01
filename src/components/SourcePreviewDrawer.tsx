@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, ExternalLink, Loader2 } from 'lucide-react'
+import { X, ExternalLink, Library, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/stores/app-store'
+import { useLibraryStore } from '@/stores/library-store'
 import { cn } from '@/lib/utils'
 
 const CODE_EXTENSIONS = new Set([
@@ -32,6 +33,8 @@ type FilePreview = {
 export function SourcePreviewDrawer() {
   const sourcePreview = useAppStore((s) => s.sourcePreview)
   const clearSourcePreview = useAppStore((s) => s.clearSourcePreview)
+  const setView = useAppStore((s) => s.setView)
+  const openSavedItem = useLibraryStore((s) => s.openItem)
   const [filePreview, setFilePreview] = useState<FilePreview | null>(null)
   const [isLoadingFile, setIsLoadingFile] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
@@ -102,20 +105,26 @@ export function SourcePreviewDrawer() {
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className={cn(
-                    'shrink-0 flex items-center justify-center size-6 rounded-full text-xs font-mono font-semibold',
+                    'shrink-0 flex items-center justify-center min-w-6 h-6 px-1 rounded-full text-xs font-mono font-semibold',
                     sourcePreview.type === 'web'
                       ? 'bg-primary text-primary-foreground'
-                      : 'bg-emerald-600 text-white'
+                      : sourcePreview.type === 'saved'
+                        ? 'bg-[oklch(0.52_0.15_300)] text-white'
+                        : 'bg-emerald-600 text-white'
                   )}
                 >
                   {sourcePreview.type === 'web'
                     ? `[${sourcePreview.index + 1}]`
-                    : `[L${sourcePreview.index + 1}]`}
+                    : sourcePreview.type === 'saved'
+                      ? `[S${sourcePreview.index + 1}]`
+                      : `[L${sourcePreview.index + 1}]`}
                 </span>
                 <span className="text-sm font-medium truncate">
                   {sourcePreview.type === 'web'
                     ? sourcePreview.source.title || sourcePreview.source.url
-                    : sourcePreview.source.fileName}
+                    : sourcePreview.type === 'saved'
+                      ? sourcePreview.source.title
+                      : sourcePreview.source.fileName}
                 </span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -132,6 +141,22 @@ export function SourcePreviewDrawer() {
                     Open
                   </Button>
                 )}
+                {sourcePreview.type === 'saved' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 gap-1.5"
+                    onClick={() => {
+                      const itemId = sourcePreview.source.itemId
+                      clearSourcePreview()
+                      setView('library')
+                      void openSavedItem(itemId)
+                    }}
+                  >
+                    <Library className="size-3.5" />
+                    Open saved item
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -144,7 +169,24 @@ export function SourcePreviewDrawer() {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4 min-h-0">
-              {sourcePreview.type === 'web' ? (
+              {sourcePreview.type === 'saved' ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[oklch(0.52_0.15_300)]">
+                    <span className="rounded border border-current/25 px-1.5 py-0.5">
+                      {sourcePreview.source.type === 'saved-excerpt' ? 'saved source excerpt' : sourcePreview.source.type === 'saved-note' ? 'your note' : 'previously saved AI answer · not independent evidence'}
+                    </span>
+                    <span>saved {new Date(sourcePreview.source.savedAt).toLocaleDateString()}</span>
+                    {sourcePreview.source.publishedDate && <span>source dated {sourcePreview.source.publishedDate.slice(0, 10)}</span>}
+                    {sourcePreview.source.savedIn.length > 1 && <span>kept in {sourcePreview.source.savedIn.length} saved items</span>}
+                  </div>
+                  <p className="text-xs text-muted-foreground">From “{sourcePreview.source.itemTitle}”</p>
+                  <p className="whitespace-pre-wrap text-sm text-foreground">{sourcePreview.source.text}</p>
+                  {(sourcePreview.source.url || sourcePreview.source.filePath) && (
+                    <p className="truncate font-mono text-xs text-muted-foreground">{sourcePreview.source.url ?? sourcePreview.source.filePath}</p>
+                  )}
+                  <p className="text-[11px] text-muted-foreground">This text was saved earlier and may be out of date. Open the saved item to compare it with the current source.</p>
+                </div>
+              ) : sourcePreview.type === 'web' ? (
                 <div className="space-y-2">
                   {(sourcePreview.source.kind === 'history' || sourcePreview.source.sourceTypes?.includes('history')) && (
                     <div className="flex flex-wrap gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-amber-600">
@@ -153,6 +195,11 @@ export function SourcePreviewDrawer() {
                       {!!sourcePreview.source.visitCount && <span>{sourcePreview.source.visitCount} visits</span>}
                     </div>
                   )}
+                  <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
+                    {sourcePreview.source.evidenceKind === 'fetched' ? 'passage KeepIndex fetched from the page' : 'search-engine snippet (page not fetched)'}
+                    {sourcePreview.source.publishedDate ? ` · dated ${sourcePreview.source.publishedDate.slice(0, 10)}` : ''}
+                    {sourcePreview.source.savedIn?.length ? ` · also in ${sourcePreview.source.savedIn.length} saved item(s)` : ''}
+                  </p>
                   <p className="text-sm text-foreground whitespace-pre-wrap">
                     {sourcePreview.source.snippet}
                   </p>

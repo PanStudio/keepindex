@@ -1,0 +1,140 @@
+[bench 0.0s] corpus ready: 8000 files
+[bench 1.0s] server ready
+[bench heartbeat] no progress for 32s; last: server ready
+[bench heartbeat] no progress for 65s; last: server ready
+[bench heartbeat] no progress for 97s; last: server ready
+[bench 105.5s] observed work finished; stopping probes
+[bench 127.3s] WARNING: loops still pending after 20000 ms: probe (iteration 267 finished at 2026-09-11T21:16:59.280Z); health (iteration 93 finished at 2026-09-11T21:16:59.143Z); memory (iteration 459 finished at 2026-09-11T21:16:59.107Z)
+[bench 127.3s] full index finished: {"result":{"ok":true,"status":200,"indexed":160000,"files":7930,"capped":true},"durationMs":104437,"probe":{"count":267,"failures":0,"p50":189.9,"p95":834,"max":1125},"health":{"count":93,"failures":0,"p50":193.7,"p95":953.8,"max":1237},"peakRssMiB":136,"probesJoined":false}
+[bench 127.8s] warm queries finished
+[bench 130.6s] observed work finished; stopping probes
+[bench 130.7s] probe loop exited after 13 iterations
+[bench 130.8s] memory loop exited after 11 iterations
+[bench 131.2s] health loop exited after 3 iterations
+[bench 131.5s] refresh phase finished
+{
+  "label": "v1.2-b9b7e2d",
+  "appDir": "/home/user/projects/keepindex",
+  "commit": "b9b7e2d",
+  "corpus": {
+    "files": 8000,
+    "bytes": 178293358,
+    "targetChunks": 160000,
+    "chunksPerFile": 20,
+    "path": "/home/user/.cache/keepindex-bench/corpus-160000"
+  },
+  "machine": {
+    "cpus": 24,
+    "platform": "linux",
+    "bun": "1.3.10"
+  },
+  "startupMs": 1039,
+  "idleRssMiB": {
+    "rss": 74,
+    "hwm": 74
+  },
+  "fullIndex": {
+    "result": {
+      "ok": true,
+      "status": 200,
+      "indexed": 160000,
+      "files": 7930,
+      "capped": true
+    },
+    "durationMs": 104437,
+    "probe": {
+      "count": 267,
+      "failures": 0,
+      "p50": 189.9,
+      "p95": 834,
+      "max": 1125
+    },
+    "health": {
+      "count": 93,
+      "failures": 0,
+      "p50": 193.7,
+      "p95": 953.8,
+      "max": 1237
+    },
+    "peakRssMiB": 136,
+    "probesJoined": false
+  },
+  "afterIndexRssMiB": {
+    "rss": 99,
+    "hwm": 133
+  },
+  "databaseBytes": 458727424,
+  "warmLocalQuery": {
+    "count": 20,
+    "failures": 0,
+    "p50": 6.7,
+    "p95": 17.1,
+    "max": 21
+  },
+  "plantedFactTop1": [
+    {
+      "query": "kestrel retention policy",
+      "expected": "note-17.md",
+      "top1": "note-17.md",
+      "hit": true
+    },
+    {
+      "query": "orchard gateway port",
+      "expected": "note-311.md",
+      "top1": "note-311.md",
+      "hit": true
+    },
+    {
+      "query": "lumen-cache eviction",
+      "expected": "note-2048.md",
+      "top1": "note-2048.md",
+      "hit": true
+    },
+    {
+      "query": "basalt 3.2.1 changelog",
+      "expected": "note-4095.md",
+      "top1": "note-4095.md",
+      "hit": true
+    },
+    {
+      "query": "heron onboarding checklist",
+      "expected": "note-7001.md",
+      "top1": "note-7001.md",
+      "hit": true
+    }
+  ],
+  "refreshDuringReads": {
+    "result": {
+      "ok": true,
+      "status": 200
+    },
+    "durationMs": 2831,
+    "probe": {
+      "count": 13,
+      "failures": 0,
+      "p50": 3.4,
+      "p95": 6.4,
+      "max": 6
+    },
+    "health": {
+      "count": 3,
+      "failures": 0,
+      "p50": 13.7,
+      "p95": 57.8,
+      "max": 58
+    },
+    "peakRssMiB": 113,
+    "probesJoined": true,
+    "readerQueries": {
+      "count": 11,
+      "failures": 0,
+      "p50": 6,
+      "p95": 11.1,
+      "max": 11
+    }
+  },
+  "finalRssMiB": {
+    "rss": 107,
+    "hwm": 133
+  }
+}

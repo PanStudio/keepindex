@@ -595,7 +595,7 @@ function htmlToEvidenceText(html: string): string {
   return compactText([...uniqueMetadata, visible].join('\n'))
 }
 
-function githubReleaseToEvidenceText(raw: string, expectedTag?: string, expectedRepository?: string): string {
+function githubReleaseToEvidenceText(raw: string, expectedTag?: string, expectedRepository?: string, cutoff?: string): string {
   let payload: Record<string, unknown>
   try {
     const parsed = JSON.parse(raw) as unknown
@@ -604,7 +604,9 @@ function githubReleaseToEvidenceText(raw: string, expectedTag?: string, expected
         entry != null &&
         typeof entry === 'object' &&
         (entry as Record<string, unknown>).draft === false &&
-        (entry as Record<string, unknown>).prerelease === false
+        (entry as Record<string, unknown>).prerelease === false &&
+        (!cutoff || (typeof (entry as Record<string, unknown>).published_at === 'string' &&
+          String((entry as Record<string, unknown>).published_at).slice(0, 10) <= cutoff))
       )
       if (!stable || typeof stable !== 'object') throw new Error('no stable release')
       payload = stable as Record<string, unknown>
@@ -655,8 +657,8 @@ function githubReleaseToEvidenceText(raw: string, expectedTag?: string, expected
   return compactText(metadata)
 }
 
-function documentText(raw: string, kind: ResponseKind, expectedTag?: string, expectedRepository?: string): string {
-  if (kind === 'github-release-json') return githubReleaseToEvidenceText(raw, expectedTag, expectedRepository)
+function documentText(raw: string, kind: ResponseKind, expectedTag?: string, expectedRepository?: string, cutoff?: string): string {
+  if (kind === 'github-release-json') return githubReleaseToEvidenceText(raw, expectedTag, expectedRepository, cutoff)
   const text = kind === 'html' ? htmlToEvidenceText(raw) : compactText(raw)
   if (!text) throw new HydrationError('invalid-content')
   return text
@@ -899,11 +901,12 @@ function truncateAtWord(value: string, maximum: number): string {
 function expandedSnippet(original: string, evidence: string, maximum: number): string {
   const originalText = original.replace(/\s+/g, ' ').trim()
   if (!evidence) return truncateAtWord(originalText, maximum)
-  const originalBudget = Math.min(600, Math.floor(maximum / 3))
-  const prefix = truncateAtWord(originalText, originalBudget)
+  // Once the page has been read, its extracted text is the evidence. Search
+  // snippets may be stale and may append Google's "Missing:" query annotations;
+  // mixing those with the fetched text fabricated source conflicts and gaps.
   const label = 'Hydrated source evidence: '
-  const remaining = maximum - (prefix ? prefix.length + 2 : 0) - label.length
-  const expanded = `${prefix ? `${prefix}\n\n` : ''}${label}${truncateAtWord(evidence, Math.max(0, remaining))}`
+  const remaining = maximum - label.length
+  const expanded = `${label}${truncateAtWord(evidence, Math.max(0, remaining))}`
   return truncateAtWord(expanded, maximum)
 }
 
@@ -1025,7 +1028,8 @@ export class PublicSourceHydrator {
     if (signal?.aborted) return this.withMetadata(source, blankMetadata('failed', 'aborted'))
 
     try {
-      const loaded = await this.loadDocument(target, signal)
+      const cutoff = /\bas of\s+(\d{4}-\d{2}-\d{2})\b/i.exec(query)?.[1]
+      const loaded = await this.loadDocument(target, signal, cutoff)
       const evidence = target.policy.id === 'github-release'
         ? truncateAtWord(loaded.document.text, this.maxSnippetChars - 100)
         : evidenceExcerpt(
@@ -1081,8 +1085,8 @@ export class PublicSourceHydrator {
     }
   }
 
-  private async loadDocument(target: ApprovedTarget, signal?: AbortSignal): Promise<LoadedDocument> {
-    const key = `${target.policy.id}:${target.fetchUrl.href}`
+  private async loadDocument(target: ApprovedTarget, signal?: AbortSignal, cutoff?: string): Promise<LoadedDocument> {
+    const key = `${target.policy.id}:${target.fetchUrl.href}:${cutoff ?? ''}`
     const cached = this.cached(key)
     if (cached) return { document: cached, cacheHit: true }
 
@@ -1159,7 +1163,7 @@ export class PublicSourceHydrator {
           target.fetchUrl.pathname
         )?.[1]
         const expectedRepository = target.policy.id === 'github-release' ? /^\/repos\/([^/]+\/[^/]+)\//.exec(target.fetchUrl.pathname)?.[1] : undefined
-        const text = documentText(body.raw, target.policy.responseKind, expectedGithubTag, expectedRepository)
+        const text = documentText(body.raw, target.policy.responseKind, expectedGithubTag, expectedRepository, cutoff)
         const finalHost = normalizedHost(new URL(reportedUrl).hostname)
         const document: HydratedDocument = {
           fetchedAt: this.now(),

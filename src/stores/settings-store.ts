@@ -1,7 +1,8 @@
+import type { IntelligenceConfig, IntelligenceChoice } from '../../shared/intelligence'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ComputeProfile } from '@/lib/query-impact'
-import { collectionMutationQueue, sessionMutationQueue } from '@/lib/mutation-queue'
+import { sessionMutationQueue } from '@/lib/mutation-queue'
 import { clearKeepIndexClientStorage, KEEPINDEX_STORAGE_KEYS } from '@/lib/storage-contract'
 
 export const DEFAULT_MODEL = ''
@@ -15,9 +16,11 @@ export interface ModelInfo {
   isReasoning?: boolean
 }
 
-export interface AiConnectionSummary { id: string; name: string; url: string; scope: 'local' | 'remote' }
+export interface AiConnectionSummary { id: string; name: string; url: string; scope: 'local' | 'remote'; intelligence?: IntelligenceConfig }
 
 interface SettingsState {
+  intelligenceChoice: IntelligenceChoice
+  setIntelligenceChoice: (choice: IntelligenceChoice) => void
   aiConnection: AiConnectionSummary | null
   llmEndpoint: string
   searxngEndpoint: string
@@ -54,6 +57,8 @@ export const useSettingsStore = create<SettingsState>()(
     (set, get) => ({
       // Provider endpoints are server-managed through environment variables;
       // the browser never needs machine-specific host or port defaults.
+      intelligenceChoice: 'selected',
+      setIntelligenceChoice: (intelligenceChoice) => set({ intelligenceChoice }),
       aiConnection: null,
       llmEndpoint: '',
       searxngEndpoint: '',
@@ -127,6 +132,7 @@ export const useSettingsStore = create<SettingsState>()(
                 ? data.activeModel!
                 : data.models[0].id
             set({
+              intelligenceChoice: data.connection?.intelligence?.enabled && data.connection.scope === 'local' ? get().intelligenceChoice : 'selected',
               aiConnection: data.connection ?? get().aiConnection,
               availableModels: data.models,
               selectedModel,
@@ -152,12 +158,9 @@ export const useSettingsStore = create<SettingsState>()(
           // Drain queued saves before deleting their backing rows, then verify
           // every reset response. A failed server delete must not be disguised
           // by clearing the browser and reloading anyway.
-          await Promise.all([
-            collectionMutationQueue.runAfterPending(async () => undefined),
-            sessionMutationQueue.runAfterPending(async () => undefined),
-          ])
+          await sessionMutationQueue.runAfterPending(async () => undefined)
           const resetRequests: Array<[string, RequestInit]> = [
-            ['/api/collections', { method: 'DELETE' }],
+            ['/api/library?confirm=permanent', { method: 'DELETE' }],
             ['/api/history', { method: 'DELETE' }],
             ['/api/session', { method: 'DELETE', headers: { 'If-Match': '*' } }],
             ['/api/knowledge/clear', { method: 'POST' }],
@@ -196,6 +199,7 @@ export const useSettingsStore = create<SettingsState>()(
         }
       },
       partialize: (state) => ({
+        intelligenceChoice: state.intelligenceChoice,
         llmEndpoint: state.llmEndpoint,
         searxngEndpoint: state.searxngEndpoint,
         selectedModel: state.selectedModel,

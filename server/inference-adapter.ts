@@ -237,9 +237,9 @@ function ollamaChatPayload(request: InferenceChatRequest): Record<string, unknow
     model: request.model,
     messages: request.messages,
     stream: request.stream,
-    // Keep native private reasoning out of browser streams and persisted state.
-    // This is set even when a caller omitted llama.cpp's template-specific flag.
-    think: false,
+    // Deep requests can use native reasoning; normalization below still keeps
+    // the private reasoning field out of browser streams and persisted state.
+    think: request.chatTemplateKwargs?.enable_thinking === true,
     ...(Object.keys(options).length > 0 ? { options } : {}),
   }
 }
@@ -390,6 +390,9 @@ export class LocalInferenceTransport {
   private activeAdapter: InferenceAdapter
   private readonly automatic: boolean
   private readonly apiKey?: string
+  // LiteLLM ignores chat_template_kwargs, so a disabled thinking switch must
+  // also travel as reasoning_effort. Learned from its response headers.
+  private reasoningEffortControl = false
 
   constructor(
     baseUrl: string,
@@ -466,6 +469,7 @@ export class LocalInferenceTransport {
     }
     if (typeof request.maxTokens === 'number') openAiPayload.max_tokens = request.maxTokens
     if (request.chatTemplateKwargs) openAiPayload.chat_template_kwargs = request.chatTemplateKwargs
+    if (this.reasoningEffortControl && request.chatTemplateKwargs?.enable_thinking === false) openAiPayload.reasoning_effort = 'none'
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`
     const response = await this.fetch(`${this.baseUrl}${adapter.chatCompletionsPath}`, {
@@ -474,6 +478,7 @@ export class LocalInferenceTransport {
       headers,
       body: JSON.stringify(adapter.kind === 'ollama' ? ollamaChatPayload(request) : openAiPayload),
     })
+    if (response.headers.has('x-litellm-version')) this.reasoningEffortControl = true
     return adapter.kind === 'ollama'
       ? normalizeOllamaChatResponse(response, request)
       : observeOpenAiCompatibleChatResponse(response, request)

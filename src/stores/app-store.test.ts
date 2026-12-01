@@ -181,6 +181,38 @@ describe('app-store concurrency guards', () => {
     expect(duplicateHistoryWrites).toBe(0)
   })
 
+  it('continues accepted answers by identifier and retains each turn’s source map', async () => {
+    const bodies: Record<string, unknown>[] = []
+    useAppStore.setState({ query: 'How does Cedar work?', answer: 'Cedar uses a bounded queue [1].', answerRequestId: 'parent-cedar',
+      sources: [{ title: 'Cedar manual', url: 'https://example.org/cedar', snippet: 'Cedar uses a queue.' }],
+      conversationTurns: [], mode: 'ai', error: null, isLoading: false, isResearching: false, withheldDraft: null })
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      if (url === '/api/ask') {
+        bodies.push(JSON.parse(String(init?.body)))
+        return createSseResponse([{ type: 'delta', data: 'Retries are bounded [1].' }, { type: 'done' }])
+      }
+      return jsonResponse({ questions: [], takeaways: [] })
+    }) as typeof fetch
+    await useAppStore.getState().continueConversation('What about retries?')
+    expect(bodies[0].query).toBe('What about retries?')
+    expect(bodies[0].conversationIds).toEqual(['parent-cedar'])
+    expect(bodies[0].handoffContext).toBeUndefined()
+    expect(useAppStore.getState().conversationTurns[0].sources.web[0].title).toBe('Cedar manual')
+    await useAppStore.getState().streamAnswer('An unrelated topic')
+    expect(bodies[1].conversationIds).toEqual([])
+    expect(useAppStore.getState().conversationTurns).toEqual([])
+  })
+
+  it('does not continue a rejected answer', async () => {
+    let calls = 0
+    globalThis.fetch = (async () => { calls += 1; return jsonResponse({}) }) as typeof fetch
+    useAppStore.setState({ error: 'Answer withheld', answer: '', conversationTurns: [] })
+    await useAppStore.getState().continueConversation('More detail')
+    expect(calls).toBe(0)
+    expect(useAppStore.getState().conversationTurns).toEqual([])
+  })
+
   it('processes a final SSE frame even when the stream closes without a newline', async () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url

@@ -1,3 +1,4 @@
+import type { IntelligenceDecision } from '../../shared/intelligence'
 import { create } from 'zustand'
 import { useSessionStore } from './session-store'
 import { useSettingsStore } from './settings-store'
@@ -8,8 +9,9 @@ import { createId } from '@/lib/utils'
 
 export type Mode = 'search' | 'ai' | 'chat' | 'research'
 
-export type SearchTarget = 'all' | 'web' | 'files' | 'vault' | 'documents' | 'history'
-export type SourceKind = 'web' | 'history' | 'note' | 'document' | 'code' | 'file'
+export type SearchTarget = 'all' | 'web' | 'files' | 'vault' | 'documents' | 'history' | 'saved'
+export type SourceKind = 'web' | 'history' | 'note' | 'document' | 'code' | 'file' | 'saved'
+export type LibraryScope = 'include' | 'exclude'
 
 export type Source = {
   id?: string
@@ -39,6 +41,33 @@ export type Source = {
   profile?: string
   visitCount?: number
   lastVisitedAt?: number
+  /** Saved items that retain this same source. Provenance, not corroboration. */
+  savedIn?: string[]
+  savedType?: SavedSource['type']
+  savedItemTitle?: string
+  savedAt?: number
+  /** 'fetched' when KeepIndex read the page; 'snippet' for search-engine text. */
+  evidenceKind?: 'fetched' | 'snippet'
+  retrievedAt?: number
+}
+
+/** A saved-knowledge entry in an answer's evidence pack, cited as [S n]. */
+export type SavedSource = {
+  itemId: string
+  itemTitle: string
+  savedIn: string[]
+  evidenceId: string | null
+  type: 'saved-excerpt' | 'saved-note' | 'saved-answer'
+  title: string
+  text: string
+  url: string | null
+  filePath: string | null
+  startLine: number | null
+  endLine: number | null
+  publishedDate: string | null
+  retrievedAt: number | null
+  savedAt: number
+  answerStatus: string
 }
 
 export type KnowledgeSource = {
@@ -60,6 +89,7 @@ export type KnowledgeSource = {
   tags?: string[]
   outgoingLinks?: string[]
   modifiedAt?: number
+  savedIn?: string[]
 }
 
 export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string }
@@ -86,6 +116,9 @@ export type GroundingAssessment = {
   invalidCitations: string[]
   note: string
   addedCitationCount?: number
+  truncated?: boolean
+  savedSourceCount?: number
+  priorAnswerOnlyClaims?: number
 }
 
 export type ResearchStep = {
@@ -105,9 +138,10 @@ export type AnswerProgress = {
 }
 
 type AnswerStreamEvent =
+  | RequestEvent<'intelligence', IntelligenceDecision>
   | RequestEvent<'error', string>
   | RequestEvent<'progress', AnswerProgress>
-  | RequestEvent<'sources', { web?: Source[]; local?: KnowledgeSource[] }>
+  | RequestEvent<'sources', { web?: Source[]; local?: KnowledgeSource[]; saved?: SavedSource[] }>
   | RequestEvent<'thinking_delta', string>
   | RequestEvent<'delta', string>
   | RequestEvent<'answer_replace', string>
@@ -116,6 +150,7 @@ type AnswerStreamEvent =
   | RequestEvent<'done', { grounded?: boolean; model?: string }>
 
 type ChatStreamEvent =
+  | RequestEvent<'intelligence', IntelligenceDecision>
   | RequestEvent<'error', string>
   | RequestEvent<'thinking_delta', string>
   | RequestEvent<'delta', string>
@@ -123,10 +158,11 @@ type ChatStreamEvent =
   | RequestEvent<'done'>
 
 type ResearchStreamEvent =
+  | RequestEvent<'intelligence', IntelligenceDecision>
   | RequestEvent<'error', string>
   | RequestEvent<'plan', { subQuestions?: string[] }>
   | RequestEvent<'searching' | 'reading' | 'search_results' | 'analyzing' | 'analysis' | 'gap_fill' | 'synthesizing' | 'warning' | 'done'>
-  | RequestEvent<'sources', { web?: Source[]; local?: KnowledgeSource[] }>
+  | RequestEvent<'sources', { web?: Source[]; local?: KnowledgeSource[]; saved?: SavedSource[] }>
   | RequestEvent<'thinking_delta', string>
   | RequestEvent<'delta', string>
   | RequestEvent<'answer_replace', string>
@@ -140,18 +176,20 @@ export type PinnedResult = {
   answer: string
   sources: Source[]
   localSources: KnowledgeSource[]
+  savedSources?: SavedSource[]
   mode: 'ai' | 'research'
   pinnedAt: number
 }
 
 export interface QueryContextOptions {
+  continueConversation?: boolean
   handoffContext?: string
   retrievalQuery?: string
 }
 
 export type FederatedSearchMeta = {
-  counts: { web: number; local: number; history: number; total: number }
-  available: { web: number; local: number; history: number }
+  counts: { web: number; local: number; history: number; saved?: number; total: number }
+  available: { web: number; local: number; history: number; saved?: number }
   semantic: {
     requested: boolean
     mode: 'embedding-rerank' | 'keyword'
@@ -236,6 +274,9 @@ function buildJourneyContext(query: string, mode: Mode): string {
 }
 
 interface AppState {
+  intelligenceDecision: IntelligenceDecision | null
+  conversationTurns: Array<{ requestId: string; query: string; answer: string; mode: 'ai' | 'research'; sources: { web: Source[]; local: KnowledgeSource[]; saved: SavedSource[] } }>
+  continueConversation: (query: string, mode?: 'ai' | 'research') => Promise<void>
   mode: Mode
   modeManuallySet: boolean
   modeJustSwitched: Mode | null
@@ -268,6 +309,21 @@ interface AppState {
   searchTarget: SearchTarget
   semanticSearch: boolean
   searchMeta: FederatedSearchMeta | null
+  /** Saved knowledge in the current answer's pack, cited as [S n]. */
+  savedSources: SavedSource[]
+  answerRequestId: string | null
+  researchRequestId: string | null
+  /** Include or exclude saved knowledge from All searches. */
+  libraryScope: LibraryScope
+  /** Restrict saved knowledge to these collections; empty means all. */
+  collectionScope: string[]
+  setLibraryScope: (scope: LibraryScope) => void
+  setCollectionScope: (ids: string[]) => void
+  /** The top-level surface: the search workspace or the Collections library. */
+  view: 'search' | 'library'
+  setView: (view: 'search' | 'library') => void
+  /** A draft KeepIndex withheld; it can be kept only as a labelled failed draft. */
+  withheldDraft: { requestId: string; query: string; mode: 'ai' | 'research' } | null
   collectionsOpen: boolean
   setCollectionsOpen: (open: boolean) => void
   setMode: (mode: Mode) => void
@@ -298,7 +354,7 @@ interface AppState {
   researchPlan: string[]
   researchSteps: ResearchStep[]
   researchReport: string
-  researchSources: { web: Source[]; local: KnowledgeSource[] }
+  researchSources: { web: Source[]; local: KnowledgeSource[]; saved?: SavedSource[] }
   researchStartTime: number | null
   researchEndTime: number | null
   takeaways: string[]
@@ -311,13 +367,18 @@ interface AppState {
   sourcePreview:
     | { type: 'web'; index: number; source: Source }
     | { type: 'local'; index: number; source: KnowledgeSource }
+    | { type: 'saved'; index: number; source: SavedSource }
     | null
   setSourcePreview: (
     preview:
       | { type: 'web'; index: number; source: Source }
       | { type: 'local'; index: number; source: KnowledgeSource }
+      | { type: 'saved'; index: number; source: SavedSource }
       | null
   ) => void
+  /** A saved item the next answer may be added to as a new version. */
+  versionTarget: { itemId: string; title: string } | null
+  setVersionTarget: (target: { itemId: string; title: string } | null) => void
   clearSourcePreview: () => void
 }
 
@@ -352,10 +413,35 @@ export const useAppStore = create<AppState>()((set, get) => ({
   chatMessages: [],
   focusMode: 'all',
   searchTarget: 'all',
+  intelligenceDecision: null,
+  conversationTurns: [],
+  continueConversation: async (query, nextMode = 'ai') => {
+    if (get().isLoading || get().isResearching || get().error || get().withheldDraft) return
+    const research = get().mode === 'research'
+    const requestId = research ? get().researchRequestId : get().answerRequestId
+    const answer = research ? get().researchReport : get().answer
+    if (!requestId || !answer.trim()) return
+    const turn = { requestId, query: get().query, answer, mode: research ? 'research' as const : 'ai' as const, sources: research ? { ...get().researchSources, saved: get().researchSources.saved ?? [] } : { web: get().sources, local: get().localSources, saved: get().savedSources } }
+    const previous = get().conversationTurns.filter((item) => item.requestId !== requestId)
+    const turns = [...previous, turn]
+    set({ conversationTurns: turns.length > 8 ? [turns[0], ...turns.slice(-7)] : turns, mode: nextMode })
+    if (nextMode === 'research') await get().startResearch(query, { continueConversation: true })
+    else await get().streamAnswer(query, { continueConversation: true })
+  },
   semanticSearch: true,
   searchMeta: null,
+  savedSources: [],
+  answerRequestId: null,
+  researchRequestId: null,
+  libraryScope: 'include',
+  collectionScope: [],
+  setLibraryScope: (libraryScope) => set({ libraryScope }),
+  setCollectionScope: (collectionScope) => set({ collectionScope }),
+  view: 'search',
+  setView: (view) => set({ view }),
+  withheldDraft: null,
   collectionsOpen: false,
-  setCollectionsOpen: (open) => set({ collectionsOpen: open }),
+  setCollectionsOpen: (open) => set({ view: open ? 'library' : 'search', collectionsOpen: false }),
   clearError: () => set(setError(null)),
   abortActiveRequests: (persistPartial = true) => {
     const interrupted = get()
@@ -435,8 +521,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const handoffContext = normalizeContextHint(options?.handoffContext)
     const retrievalQuery = normalizeQuery(options?.retrievalQuery ?? '')
     const selectedModel = useSettingsStore.getState().selectedModel
+    const conversationTurns = options?.continueConversation ? get().conversationTurns : []
 
     set({
+      conversationTurns, intelligenceDecision: null,
       query: truncated,
       activeRetrievalQuery: retrievalQuery || truncated,
       isLoading: true,
@@ -446,6 +534,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
       answer: '',
       sources: [],
       localSources: [],
+      savedSources: [],
+      answerRequestId: requestId,
+      withheldDraft: null,
       relatedQuestions: [],
       relatedQuestionsLoading: false,
       takeaways: [],
@@ -474,6 +565,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
           handoffContext: handoffContext || undefined,
           requestId,
           model: selectedModel,
+          intelligence: useSettingsStore.getState().intelligenceChoice,
+          conversationIds: conversationTurns.map((turn) => turn.requestId),
+          library: get().libraryScope,
+          collectionIds: get().collectionScope,
         }),
         signal,
       })
@@ -491,13 +586,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
             set({ answer: '', isLoading: false, isThinking: false, relatedQuestionsLoading: false, ...setError(payload.data ?? 'Something went wrong.') })
             return false
           }
-          if (payload.type === 'progress') {
+          if (payload.type === 'intelligence') {
+            set({ intelligenceDecision: payload.data ?? null })
+          } else if (payload.type === 'progress') {
             if (payload.data) {
               set((state) => ({ answerProgress: [...state.answerProgress, payload.data!].slice(-12) }))
             }
           } else if (payload.type === 'sources') {
             const d = payload.data ?? {}
-            set({ sources: d.web ?? [], localSources: d.local ?? [] })
+            set({ sources: d.web ?? [], localSources: d.local ?? [], savedSources: d.saved ?? [] })
           } else if (payload.type === 'thinking_delta') {
             set((s) => ({ thinking: s.thinking + (payload.data ?? ''), isThinking: true }))
           } else if (payload.type === 'delta') {
@@ -514,6 +611,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
               receivedTerminalError = true
               set({ answer: '', thinking: '', isLoading: false, isThinking: false,
                 relatedQuestions: [], takeaways: [], relatedQuestionsLoading: false,
+                withheldDraft: { requestId, query: truncated, mode: 'ai' },
                 ...setError('KeepIndex could not support this answer with the retrieved evidence. The unverified draft was discarded. Review the sources or narrow your question.'),
               })
               return false
@@ -674,6 +772,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
           count: searchCount,
           model: selectedModel,
           requestId: createId(),
+          library: get().libraryScope,
+          collectionIds: get().collectionScope,
         }),
         signal,
       })
@@ -776,7 +876,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const res = await fetch('/api/chat/conversation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: llmMessages, journeyContext, requestId, model: selectedModel, focus }),
+        body: JSON.stringify({ messages: llmMessages, journeyContext, requestId, model: selectedModel, focus, intelligence: useSettingsStore.getState().intelligenceChoice }),
         signal,
       })
       if (!res.ok || !res.body) throw new Error('Chat request failed')
@@ -791,6 +891,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         onEvent: (payload) => {
           if (payload.requestId && payload.requestId !== requestId) return
           if (!isCurrentGeneration('chat', generation)) return false
+          if (payload.type === 'intelligence') set({ intelligenceDecision: payload.data ?? null })
           if (payload.type === 'error') {
             receivedTerminalError = true
             set((s) => {
@@ -917,6 +1018,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
         researchSteps: [],
         researchReport: '',
         researchSources: { web: [], local: [] },
+        savedSources: [],
+        withheldDraft: null,
         answerStartTime: null,
         researchStartTime: null,
         researchEndTime: null,
@@ -990,6 +1093,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
         researchSteps: [],
         researchReport: '',
         researchSources: { web: [], local: [] },
+        savedSources: [],
+        withheldDraft: null,
         answerStartTime: null,
         researchStartTime: null,
         researchEndTime: null,
@@ -1048,6 +1153,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
       researchSteps: [],
       researchReport: '',
       researchSources: { web: [], local: [] },
+      savedSources: [],
+      withheldDraft: null,
       sourcePreview: null,
       error: null,
     })
@@ -1064,18 +1171,20 @@ export const useAppStore = create<AppState>()((set, get) => ({
   answerStartTime: null,
   pinnedResult: null,
   pinCurrentResult: () => {
-    const { mode, query, answer, sources, localSources, researchReport, researchSources } = get()
+    const { mode, query, answer, sources, localSources, researchReport, researchSources, savedSources } = get()
     if (mode !== 'ai' && mode !== 'research') return
     const content = mode === 'ai' ? answer : researchReport
     if (!content?.trim()) return
     const webSources = mode === 'ai' ? sources : researchSources.web ?? []
     const local = mode === 'ai' ? localSources : researchSources.local ?? []
+    const saved = mode === 'ai' ? savedSources : researchSources.saved ?? []
     set({
       pinnedResult: {
         query,
         answer: content,
         sources: webSources,
         localSources: local,
+        savedSources: saved,
         mode,
         pinnedAt: Date.now(),
       },
@@ -1100,6 +1209,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
   sourcePreview: null,
   setSourcePreview: (preview) => set({ sourcePreview: preview }),
+  versionTarget: null,
+  setVersionTarget: (versionTarget) => set({ versionTarget }),
   clearSourcePreview: () => set({ sourcePreview: null }),
 
   fetchTakeaways: async (answer, contextMode, generation) => {
@@ -1147,8 +1258,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const handoffContext = normalizeContextHint(options?.handoffContext)
     const retrievalQuery = normalizeQuery(options?.retrievalQuery ?? '')
     const selectedModel = useSettingsStore.getState().selectedModel
+    const conversationTurns = options?.continueConversation ? get().conversationTurns : []
 
     set({
+      conversationTurns, intelligenceDecision: null,
       query: truncated,
       activeRetrievalQuery: retrievalQuery || truncated,
       isResearching: true,
@@ -1158,7 +1271,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
       researchPlan: [],
       researchSteps: [],
       researchReport: '',
-      researchSources: { web: [], local: [] },
+      researchSources: { web: [], local: [], saved: [] },
+      researchRequestId: requestId,
+      withheldDraft: null,
       takeaways: [],
       researchMetrics: null,
       researchQuality: null,
@@ -1184,6 +1299,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
           handoffContext: handoffContext || undefined,
           requestId,
           model: selectedModel,
+          intelligence: useSettingsStore.getState().intelligenceChoice,
+          conversationIds: conversationTurns.map((turn) => turn.requestId),
+          library: get().libraryScope,
+          collectionIds: get().collectionScope,
         }),
         signal,
       })
@@ -1221,8 +1340,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
                 researchSteps: [...s.researchSteps, { type: payload.type, data: payload.data, timestamp: ts }],
               }))
               break
+            case 'intelligence':
+              set({ intelligenceDecision: payload.data ?? null })
+              break
             case 'sources':
-              set({ researchSources: { web: payload.data?.web ?? [], local: payload.data?.local ?? [] } })
+              set({ researchSources: { web: payload.data?.web ?? [], local: payload.data?.local ?? [], saved: payload.data?.saved ?? [] } })
               break
             case 'thinking_delta':
               set((s) => ({
@@ -1249,6 +1371,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
               if (payload.data && typeof payload.data === 'object' && 'grounded' in payload.data && payload.data.grounded === false) {
                 receivedTerminalError = true
                 set({ researchReport: '', researchThinking: '', takeaways: [], isResearching: false, isThinking: false,
+                  withheldDraft: { requestId, query: truncated, mode: 'research' },
                   ...setError('KeepIndex withheld this report because its evidence could not be validated.') })
                 return false
               }

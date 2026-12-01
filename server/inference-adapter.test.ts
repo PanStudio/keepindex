@@ -84,6 +84,15 @@ describe('native Ollama model discovery', () => {
 })
 
 describe('native Ollama completion translation', () => {
+  it('enables explicit deep reasoning without exposing its private text', async () => {
+    const mock = fetchStub(() => Response.json({ model: 'deep-model', message: { role: 'assistant', content: 'Accepted answer.', thinking: 'private reasoning' }, done: true }))
+    const transport = new LocalInferenceTransport('http://ollama:11434', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'ollama' }), mock.fetchImpl)
+    const response = await transport.chat(request({ chatTemplateKwargs: { enable_thinking: true } }))
+    expect(JSON.parse(String(mock.calls[0].init?.body)).think).toBe(true)
+    const text = await response.text()
+    expect(text).toContain('Accepted answer.')
+    expect(text).not.toContain('private reasoning')
+  })
   it('normalizes a non-streaming answer, usage, timing, and actual model without reasoning', async () => {
     const mock = fetchStub(() => Response.json({
       model: 'local-model:8b-q4_K_M',
@@ -391,19 +400,19 @@ describe('automatic local adapter probing', () => {
       'http://127.0.0.1:4000',
       resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }),
       mock.fetchImpl,
-      '  secret-blade-token  '
+      '  secret-gateway-token  '
     )
 
     await authenticated.models(AbortSignal.timeout(2000))
     expect(mock.calls[0]?.init?.headers).toEqual({
       Accept: 'application/json',
-      Authorization: 'Bearer secret-blade-token',
+      Authorization: 'Bearer secret-gateway-token',
     })
 
     await authenticated.chat(request())
     expect(mock.calls[1]?.init?.headers).toEqual({
       'Content-Type': 'application/json',
-      Authorization: 'Bearer secret-blade-token',
+      Authorization: 'Bearer secret-gateway-token',
     })
   })
 
@@ -421,3 +430,26 @@ describe('automatic local adapter probing', () => {
   })
 })
 
+describe('gateway thinking control', () => {
+  const sentBodies = (calls: FetchCall[]) => calls.map((call) => JSON.parse(String(call.init?.body)) as Record<string, unknown>)
+
+  it('adds reasoning_effort none for a LiteLLM gateway once it identifies itself', async () => {
+    const mock = fetchStub(() => Response.json({ choices: [] }, { headers: { 'x-litellm-version': '1.111.0' } }))
+    const transport = new LocalInferenceTransport('http://gateway.example:4000', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }), mock.fetchImpl, 'k')
+    await transport.chat(request())
+    await transport.chat(request())
+    await transport.chat(request({ chatTemplateKwargs: { enable_thinking: true } }))
+    const [first, second, thinking] = sentBodies(mock.calls)
+    expect(first).not.toHaveProperty('reasoning_effort')
+    expect(second?.reasoning_effort).toBe('none')
+    expect(thinking).not.toHaveProperty('reasoning_effort')
+  })
+
+  it('leaves local runtimes on chat_template_kwargs only', async () => {
+    const mock = fetchStub(() => Response.json({ choices: [] }))
+    const transport = new LocalInferenceTransport('http://127.0.0.1:8080', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }), mock.fetchImpl)
+    await transport.chat(request())
+    await transport.chat(request())
+    expect(sentBodies(mock.calls).every((body) => !('reasoning_effort' in body))).toBe(true)
+  })
+})

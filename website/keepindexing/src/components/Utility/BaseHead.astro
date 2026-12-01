@@ -1,6 +1,6 @@
 ---
 import { Font } from "astro:assets";
-import { SITE_NAME, SITE_DESCRIPTION } from "@/consts.ts";
+import { SITE_NAME, SITE_DESCRIPTION, GA4_MEASUREMENT_ID } from "@/consts.ts";
 import { isNoindexRoute } from "@/utils/seo.ts";
 import type { SeoProps } from "@/types.ts";
 
@@ -19,9 +19,22 @@ const isNoindex = noindex ?? isNoindexRoute(Astro.url.pathname);
 const pageTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const socialImage = new URL(image, Astro.site);
+
+const analyticsOrigins = GA4_MEASUREMENT_ID
+  ? {
+      script: " https://www.googletagmanager.com",
+      img: " https://*.google-analytics.com https://*.googletagmanager.com",
+      connect:
+        " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com",
+    }
+  : { script: "", img: "", connect: "" };
+
+const contentSecurityPolicy = `default-src 'self'; script-src 'self'${analyticsOrigins.script}; style-src 'self' 'unsafe-inline'; img-src 'self' data:${analyticsOrigins.img}; font-src 'self'; connect-src 'self'${analyticsOrigins.connect}; object-src 'none'; base-uri 'self'; form-action 'none'`;
 ---
 
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content={contentSecurityPolicy} />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
 <style is:inline>
   @layer base, patterns, components, utilities;
 </style>
@@ -50,3 +63,13 @@ const socialImage = new URL(image, Astro.site);
 <link rel="icon" href="/favicon.ico" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <meta name="generator" content={Astro.generator} />
+{
+  GA4_MEASUREMENT_ID && (
+    <script
+      is:inline
+      src="/js/analytics.js"
+      data-ga4={GA4_MEASUREMENT_ID}
+      defer
+    />
+  )
+}

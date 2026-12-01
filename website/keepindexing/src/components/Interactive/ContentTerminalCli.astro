@@ -9,7 +9,7 @@ interface Props {
 }
 const {
   render = true,
-  code = "git clone https://github.com/PanStudio/keepindex.git\ncd keepindex\ncp .env.example .env\n# Configure your initial AI endpoint in .env\n./start.sh",
+  code = "git clone https://github.com/PanStudio/keepindex.git\ncd keepindex\ncp .env.example .env\n\n# Run with Docker Compose (ports 5173 and 8888)\ndocker compose up -d --build\n\n# Or run natively with the CLI\nbun run keepidx start",
   title = "On your computer",
 } = Astro.props;
 ---
@@ -21,7 +21,11 @@ const {
         <div class="terminal_top">
           <>
             <span>{title}</span>
-            <button type="button" aria-label={`Copy commands: ${title}`}>
+            <button
+              type="button"
+              data-copy={code}
+              aria-label={`Copy commands: ${title}`}
+            >
               Copy
             </button>
             <span class="terminal_status" role="status" aria-live="polite" />

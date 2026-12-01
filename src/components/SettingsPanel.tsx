@@ -1,4 +1,7 @@
+import { IntelligenceSettings } from '@/components/IntelligenceSettings'
 import { AiConnectionSettings } from './AiConnectionSettings'
+import { SearchProviderSettings } from './settings/SearchProviderSettings'
+import { PrivacySettings } from './settings/PrivacySettings'
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -29,7 +32,7 @@ import {
   type KeepIndexBackup,
 } from '@/lib/state-backup'
 import { cn } from '@/lib/utils'
-import { collectionMutationQueue, sessionMutationQueue } from '@/lib/mutation-queue'
+import { sessionMutationQueue } from '@/lib/mutation-queue'
 
 interface SettingsPanelProps {
   isOpen: boolean
@@ -161,10 +164,7 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
     if (!pendingRestore) return
     setIsRestoring(true)
     try {
-      await Promise.all([
-        collectionMutationQueue.runAfterPending(async () => undefined),
-        sessionMutationQueue.runAfterPending(async () => undefined),
-      ])
+      await sessionMutationQueue.runAfterPending(async () => undefined)
       await restoreStateBackup(pendingRestore, setBackupStatus)
       window.location.reload()
     } catch (error) {
@@ -242,6 +242,7 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                     {availableModels.map((model) => <option key={model.id} value={model.id}>{model.id}{model.isReasoning ? ' · reasoning' : ''}</option>)}
                   </select>
                   <p className="text-[11px] text-muted-foreground">Choose a model from the selected AI endpoint. KeepIndex adapts generation limits and grounding instructions for compact models.</p>
+                  <IntelligenceSettings key={useSettingsStore.getState().aiConnection?.id} />
                   {modelsError && <p className="text-[10px] text-[oklch(0.68_0.13_75)]">{modelsError}</p>}
                 </CardContent>
               </Card>
@@ -257,6 +258,8 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                   </div>
                 </CardContent>
               </Card>
+
+              <SearchProviderSettings />
 
               <Card>
                 <CardHeader className="pb-2"><CardTitle className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><Gauge className="size-3.5 text-primary" /> Impact assumptions</CardTitle></CardHeader>
@@ -297,6 +300,8 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                   </div>
                 </CardContent>
               </Card>
+
+              <PrivacySettings />
             </div>
           </motion.aside>
         </>

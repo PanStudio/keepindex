@@ -24,7 +24,8 @@ import {
   FolderSearch,
 } from 'lucide-react'
 import { useAppStore, type SearchTarget, type Mode } from '@/stores/app-store'
-import { useCollectionsStore } from '@/stores/collections-store'
+import { useLibraryStore } from '@/stores/library-store'
+import { captureCurrentResult } from '@/lib/save-capture'
 import { useJourneyStore } from '@/stores/journey-store'
 import { useKnowledgeStore } from '@/stores/knowledge-store'
 import { useThemeStore } from '@/stores/theme-store'
@@ -220,11 +221,13 @@ export function CommandPalette({
   const [selected, setSelected] = useState(0)
 
   const setMode = useAppStore((s) => s.setMode)
-  const setCollectionsOpen = useAppStore((s) => s.setCollectionsOpen)
+  const setView = useAppStore((s) => s.setView)
   const clearChat = useAppStore((s) => s.clearChat)
   const pinnedResult = useAppStore((s) => s.pinnedResult)
   const resetResults = useAppStore((s) => s.resetResults)
-  const saveCurrentAnswer = useCollectionsStore((s) => s.saveCurrentAnswer)
+  const saveToLibrary = useLibraryStore((s) => s.save)
+  const defaultPreset = useLibraryStore((s) => s.defaultPreset)
+  const defaultCollectionIds = useLibraryStore((s) => s.defaultCollectionIds)
   const toggleTheme = useThemeStore((s) => s.toggleTheme)
 
   const previousFocusRef = useRef<HTMLElement | null>(null)
@@ -236,7 +239,7 @@ export function CommandPalette({
           setMode(action.mode)
           break
         case 'cycleSearchTarget': {
-          const targets: SearchTarget[] = ['all', 'web', 'vault', 'files', 'documents', 'history']
+          const targets: SearchTarget[] = ['all', 'web', 'vault', 'files', 'documents', 'history', 'saved']
           const current = useAppStore.getState().searchTarget
           const nextIndex = (targets.indexOf(current) + 1) % targets.length
           useAppStore.getState().setSearchTarget(targets[nextIndex])
@@ -255,11 +258,22 @@ export function CommandPalette({
           clearChat()
           setMode('chat')
           break
-        case 'saveToCollection':
-          saveCurrentAnswer()
+        case 'saveToCollection': {
+          const capture = captureCurrentResult()
+          if (capture) {
+            const mode = useAppStore.getState().mode
+            void saveToLibrary({
+              kind: mode === 'research' ? 'research' : mode === 'search' ? 'search' : 'answer',
+              preset: mode === 'search' ? 'evidence' : defaultPreset === 'selection' ? 'complete' : defaultPreset,
+              components: defaultPreset === 'custom' ? useLibraryStore.getState().customComponents : undefined,
+              capture,
+              collectionIds: defaultCollectionIds,
+            })
+          }
           break
+        }
         case 'openCollections':
-          setCollectionsOpen(true)
+          setView('library')
           break
         case 'openSettings':
           onOpenSettings?.()
@@ -396,8 +410,10 @@ export function CommandPalette({
     [
       setMode,
       clearChat,
-      saveCurrentAnswer,
-      setCollectionsOpen,
+      saveToLibrary,
+      defaultPreset,
+      defaultCollectionIds,
+      setView,
       onOpenSettings,
       toggleTheme,
       resetResults,

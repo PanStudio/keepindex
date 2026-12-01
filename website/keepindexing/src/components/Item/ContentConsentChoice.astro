@@ -1,0 +1,76 @@
+---
+import Button from "@/components/Button.astro";
+import Eyebrow from "@/components/Typography/Eyebrow.astro";
+import Heading from "@/components/Typography/Heading.astro";
+import Paragraph from "@/components/Typography/Paragraph.astro";
+import { GA4_MEASUREMENT_ID } from "@/consts.ts";
+
+interface Props {
+  /** Set to `false` to skip rendering this component and its children. */
+  render?: boolean;
+  /** Section number label matching the preceding guide sections. */
+  step?: string;
+}
+
+const { render = true, step = "08" } = Astro.props;
+---
+
+{
+  render && (
+    <section class="guide_section consent-choice_wrap" id="analytics-choice">
+      <Eyebrow>{step}</Eyebrow>
+      <Heading tag="h2" variant="h3">
+        Change or withdraw analytics consent
+      </Heading>
+      {GA4_MEASUREMENT_ID ? (
+        <>
+          <Paragraph>
+            Your current choice:{" "}
+            <strong data-consent-state>not made yet</strong>.
+          </Paragraph>
+          <div class="consent-choice_actions">
+            <Button type="button" data-consent-choice="granted">
+              Accept analytics cookies
+            </Button>
+            <Button
+              type="button"
+              emphasis="secondary"
+              data-consent-choice="denied"
+            >
+              Decline
+            </Button>
+          </div>
+          <Paragraph>
+            Decline withdraws an earlier Accept: the site sets analytics storage
+            back to denied and deletes the Google Analytics cookies on
+            keepindex.ing. Clearing this site&apos;s data in your browser also
+            resets the choice, and the banner asks again.
+          </Paragraph>
+        </>
+      ) : (
+        <Paragraph>
+          Website analytics is off in this build. No Google Analytics script is
+          loaded and no analytics cookies are set.
+        </Paragraph>
+      )}
+    </section>
+  )
+}
+
+<style is:global>
+  @layer components {
+    .consent-choice_wrap {
+      .consent-choice_actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        align-items: center;
+      }
+
+      .button_wrap {
+        padding: 0.6em 1.2em;
+        font-size: 0.875rem;
+      }
+    }
+  }
+</style>

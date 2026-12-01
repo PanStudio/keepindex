@@ -2,24 +2,47 @@
  * versions, dates and code identifiers; they do not claim semantic entailment.
  */
 export function unsupportedEvidenceLiterals(
-  claims: readonly string[], web: readonly string[], local: readonly string[]
+  claims: readonly string[], web: readonly string[], local: readonly string[], saved: readonly string[] = [], query = ''
 ): string[] {
   const unsupported: string[] = []
   const normalize = (text: string) => text.toLowerCase().replace(/["'`]/g, '').replace(/\s+/g, ' ').trim()
-  for (const claim of claims) {
-    const ids = Array.from(claim.matchAll(/\[(L?\d+(?:\s*,\s*L?\d+)*)\]/g)).flatMap((match) => match[1].split(/\s*,\s*/))
+  const resolve = (id: string) => id.startsWith('L') ? local[Number(id.slice(1)) - 1]
+    : id.startsWith('S') ? saved[Number(id.slice(1)) - 1]
+      : web[Number(id) - 1]
+  const cutoff = /\bas of\s+(\d{4}-\d{2}-\d{2})\b/i.exec(query)?.[1]
+  for (const originalClaim of claims) {
+    // Only the explicit question cutoff, restated as a cutoff, is a premise.
+    // The same date asserted as a publication date must still be supported.
+    // A stated evidence gap or premise may also restate that cutoff.
+    const premise = /\b(?:unknown|task premise)\s*:/i.exec(originalClaim)
+    const claim = !cutoff ? originalClaim
+      : (premise
+          ? originalClaim.slice(0, premise.index) + originalClaim.slice(premise.index).replaceAll(cutoff, 'the requested cutoff')
+          : originalClaim
+        ).replace(new RegExp(`\\bas of\\s+${cutoff}\\b`, 'gi'), 'at the requested cutoff')
+    const ids = Array.from(claim.matchAll(/\[([LS]?\d+(?:\s*,\s*[LS]?\d+)*)\]/gi)).flatMap((match) => {
+      const members = match[1].split(/\s*,\s*/).map((member) => member.toUpperCase())
+      const prefix = /^[LS]/.test(members[0] ?? '') ? members[0][0] : ''
+      return members.map((member) => (prefix && !/^[LS]/.test(member) ? `${prefix}${member}` : member))
+    })
     if (ids.length === 0) continue
-    const cited = normalize(ids.map((id) => id.startsWith('L') ? local[Number(id.slice(1)) - 1] : web[Number(id) - 1]).filter(Boolean).join('\n'))
+    const cited = normalize(ids.map(resolve).filter(Boolean).join('\n'))
     const literals = [
       ...Array.from(claim.matchAll(/`([^`\n]{2,140})`/g), (match) => match[1]),
       ...Array.from(claim.matchAll(/\bv?(\d+\.\d+(?:\.\d+)+(?:-[a-z0-9.]+)?)\b/gi), (match) => match[1]),
-      ...Array.from(claim.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g), (match) => match[0]),
+      ...Array.from(claim.matchAll(/\b\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?\b/gi), (match) => match[0]),
     ]
     for (const literal of literals) {
       if (!cited.includes(normalize(literal))) unsupported.push(literal)
     }
   }
   return [...new Set(unsupported)]
+}
+
+/** Answer lines split into sentences, so a citation that closes one sentence
+ * is never credited with a literal from the next sentence on the same line. */
+export function claimLines(answer: string): string[] {
+  return answer.split('\n').flatMap((line) => line.split(/(?<=[.!?](?:\s*\[[^\]\n]+\])*)\s+(?=[A-Z0-9*_(“"`])/))
 }
 
 export function liveReleaseMismatch(query: string, answer: string, sources: readonly { snippet: string }[]): string | null {

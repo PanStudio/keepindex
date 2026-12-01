@@ -1,7 +1,7 @@
 {
   "name": "keepindex",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Private search on your computer. Your choice of AI.",
   "license": "Apache-2.0",
   "author": "Anthony Kougkas",
@@ -29,7 +29,7 @@
     "start": "bun ./cli/keepidx.ts start",
     "keepidx": "bun ./cli/keepidx.ts",
     "typecheck": "tsc -b",
-    "test": "bun test server src cli",
+    "test": "bun test server src cli shared",
     "test:corpus": "bun scripts/run-correctness-corpus.ts",
     "profile:live": "bun scripts/profile-live-queries.ts",
     "bench:models": "bun scripts/benchmark-models.ts",

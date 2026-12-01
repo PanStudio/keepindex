@@ -59,10 +59,6 @@ export const REFINEMENT_DEFS: RefinementDef[] = [
   },
 ]
 
-function buildHandoffContext(query: string, answer: string): string {
-  return `Original question: ${query}\n\nOriginal answer (reference for refinement):\n${answer.slice(0, 2000)}`
-}
-
 export function buildRefinementRequest(
   originalQuery: string,
   def: RefinementDef
@@ -84,9 +80,11 @@ export function buildRefinementRequest(
 
 export function canExecuteRefinement(mode: 'ai' | 'research'): boolean {
   const state = useAppStore.getState()
+  if (state.error || state.withheldDraft) return false
   if (mode === 'ai') {
     return (
       state.mode === 'ai' &&
+      !!state.answerRequestId &&
       !state.isLoading &&
       !!state.answer &&
       state.answer.length > 100
@@ -94,6 +92,7 @@ export function canExecuteRefinement(mode: 'ai' | 'research'): boolean {
   }
   return (
     state.mode === 'research' &&
+    !!state.researchRequestId &&
     !state.isResearching &&
     !!state.researchReport &&
     state.researchReport.length > 100
@@ -109,14 +108,13 @@ export function executeRefinement(
   const answer =
     mode === 'research' ? state.researchReport : state.answer
 
-  if (!query?.trim() || !answer || answer.length <= 100) return
+  if (!canExecuteRefinement(mode) || !query?.trim() || !answer) return
   if (mode === 'ai' && state.isLoading) return
   if (mode === 'research' && state.isResearching) return
 
   const def = REFINEMENT_DEFS.find((d) => d.key === type)
   if (!def) return
 
-  const handoffContext = buildHandoffContext(query, answer)
   const refinement = buildRefinementRequest(query, def)
   const refinedQuery = refinement.displayQuery
 
@@ -132,18 +130,5 @@ export function executeRefinement(
 
   useFocusStore.getState().focusOmnibar()
 
-  if (mode === 'research' && def.useResearchForDeeper) {
-    void useAppStore.getState().startResearch(refinedQuery, {
-      handoffContext,
-      retrievalQuery: state.activeRetrievalQuery || refinement.retrievalQuery,
-    })
-  } else {
-    if (mode === 'research') {
-      useAppStore.getState().setMode('ai')
-    }
-    void useAppStore.getState().streamAnswer(refinedQuery, {
-      handoffContext,
-      retrievalQuery: state.activeRetrievalQuery || refinement.retrievalQuery,
-    })
-  }
+  void state.continueConversation(def.promptSuffix, def.useResearchForDeeper ? 'research' : 'ai')
 }

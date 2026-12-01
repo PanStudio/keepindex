@@ -10,9 +10,11 @@ import { BentoLayout } from '@/components/BentoLayout'
 import { KeepIndexLogo } from '@/components/KeepIndexLogo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { ModelSelectorDropdown } from '@/components/ModelSelectorDropdown'
+import { LibraryWorkspace } from '@/components/library/LibraryWorkspace'
+import { SaveToast } from '@/components/SaveToast'
 import { useAppStore } from '@/stores/app-store'
 import { useChatHistoryStore } from '@/stores/chat-history-store'
-import { useCollectionsStore } from '@/stores/collections-store'
+import { useLibraryStore } from '@/stores/library-store'
 import { useSessionStore } from '@/stores/session-store'
 import { useSystemStore } from '@/stores/system-store'
 import { useFocusStore } from '@/stores/focus-store'
@@ -26,9 +28,6 @@ import {
 
 const CommandPalette = lazy(() =>
   import('@/components/CommandPalette').then((module) => ({ default: module.CommandPalette }))
-)
-const CollectionsPanel = lazy(() =>
-  import('@/components/CollectionsPanel').then((module) => ({ default: module.CollectionsPanel }))
 )
 const KnowledgeSettings = lazy(() =>
   import('@/components/KnowledgeSettings').then((module) => ({ default: module.KnowledgeSettings }))
@@ -55,8 +54,9 @@ function App() {
   const checkHealth = useSystemStore((state) => state.checkHealth)
   const setBrowserOnline = useSystemStore((state) => state.setBrowserOnline)
 
-  const collectionsOpen = useAppStore((state) => state.collectionsOpen)
-  const setCollectionsOpen = useAppStore((state) => state.setCollectionsOpen)
+  const view = useAppStore((state) => state.view)
+  const setView = useAppStore((state) => state.setView)
+  const activeItemId = useLibraryStore((state) => state.activeItemId)
   const setMode = useAppStore((state) => state.setMode)
   const hasWorkspace = useAppStore((state) => Boolean(
     state.query ||
@@ -196,10 +196,7 @@ function App() {
       const pendingSession = useSessionStore.getState()
       if (pendingSession.lastMode === 'chat' && !useChatHistoryStore.persist.hasHydrated()) return
       sessionRestoredRef.current = true
-      void Promise.allSettled([
-        useSessionStore.getState().hydrateFromServer(),
-        useCollectionsStore.getState().hydrateFromServer(),
-      ]).then(restoreSession)
+      void useSessionStore.getState().hydrateFromServer().then(restoreSession)
     }
 
     const unsubscribers: Array<() => void> = []
@@ -212,6 +209,50 @@ function App() {
     maybeRestore()
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe())
   }, [setMode])
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const hash = window.location.hash
+      if (hash.startsWith('#/library/item/')) {
+        const id = decodeURIComponent(hash.slice('#/library/item/'.length))
+        if (useAppStore.getState().view !== 'library') {
+          useAppStore.getState().setView('library')
+        }
+        if (useLibraryStore.getState().activeItemId !== id) {
+          void useLibraryStore.getState().openItem(id)
+        }
+      } else if (hash === '#/library' || hash.startsWith('#/library')) {
+        if (useAppStore.getState().view !== 'library') {
+          useAppStore.getState().setView('library')
+        }
+        if (useLibraryStore.getState().activeItemId !== null) {
+          void useLibraryStore.getState().openItem(null)
+        }
+      } else {
+        if (useAppStore.getState().view !== 'search') {
+          useAppStore.getState().setView('search')
+        }
+      }
+    }
+
+    syncFromHash()
+    window.addEventListener('hashchange', syncFromHash)
+    return () => window.removeEventListener('hashchange', syncFromHash)
+  }, [])
+
+  useEffect(() => {
+    if (view === 'library') {
+      void useLibraryStore.getState().migrateLegacyBrowserSaves()
+      const targetHash = activeItemId ? `#/library/item/${encodeURIComponent(activeItemId)}` : '#/library'
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash
+      }
+    } else {
+      if (window.location.hash.startsWith('#/library')) {
+        window.location.hash = '#/'
+      }
+    }
+  }, [view, activeItemId])
 
   return (
     <div className="keepindex-shell min-h-screen bg-background text-foreground">
@@ -236,7 +277,7 @@ function App() {
           <HeaderAction label="Knowledge vault" onClick={() => setKnowledgeOpen(true)}>
             <FolderSearch className="size-4" />
           </HeaderAction>
-          <HeaderAction label="Collections" onClick={() => setCollectionsOpen(true)}>
+          <HeaderAction label="Collections" onClick={() => setView('library')}>
             <Library className="size-4" />
           </HeaderAction>
           <HeaderAction label="Settings" onClick={() => setSettingsOpen(true)}>
@@ -245,7 +286,7 @@ function App() {
           <ThemeToggle />
         </nav>
 
-        {hasWorkspace && (
+        {hasWorkspace && view === 'search' && (
           <div className="workspace-search-rail border-t border-border/50 px-4 py-3 sm:px-6">
             <div className="mx-auto w-full max-w-5xl">
               <Omnibar ref={omnibarRef} compact />
@@ -261,8 +302,10 @@ function App() {
         </div>
       )}
 
-      <main className={cn('relative', hasWorkspace ? 'pb-12' : 'min-h-[calc(100vh-4rem)]')}>
-        {hasWorkspace ? (
+      <main className={cn('relative', view === 'library' ? 'min-h-[calc(100vh-4rem)]' : hasWorkspace ? 'pb-12' : 'min-h-[calc(100vh-4rem)]')}>
+        {view === 'library' ? (
+          <LibraryWorkspace onBack={() => setView('search')} />
+        ) : hasWorkspace ? (
           <BentoLayout />
         ) : (
           <Hero omnibarRef={omnibarRef} />
@@ -270,7 +313,6 @@ function App() {
       </main>
 
       <Suspense fallback={null}>
-        <CollectionsPanel isOpen={collectionsOpen} onClose={() => setCollectionsOpen(false)} />
         <KnowledgeSettings isOpen={knowledgeOpen} onClose={() => setKnowledgeOpen(false)} />
         <SettingsPanel isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <CommandPalette
@@ -282,6 +324,7 @@ function App() {
         />
         <SourcePreviewDrawer />
       </Suspense>
+      <SaveToast />
     </div>
   )
 }

@@ -26,6 +26,7 @@ describe('KeepIndex browser storage contract', () => {
       theme: 'keepindex-theme',
       journey: 'keepindex-journey',
       workspaceRecovery: 'keepindex-workspace-recovery',
+      libraryPreferences: 'keepindex-library-preferences',
     })
   })
 
@@ -38,6 +39,7 @@ describe('KeepIndex browser storage contract', () => {
       'keepindex-theme',
       'keepindex-journey',
       'keepindex-workspace-recovery',
+      'keepindex-library-preferences',
     ])
   })
 

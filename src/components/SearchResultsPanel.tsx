@@ -11,17 +11,21 @@ import {
   Globe2,
   History,
   Layers3,
+  Library,
   ShieldCheck,
 } from 'lucide-react'
 import { useAppStore, type KnowledgeSource, type Source, type SourceKind } from '@/stores/app-store'
+import { SaveMenu } from '@/components/SaveMenu'
+import { captureCurrentResult } from '@/lib/save-capture'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
-type ResultFilter = 'all' | 'web' | 'local' | 'history'
+type ResultFilter = 'all' | 'web' | 'local' | 'history' | 'saved'
 
 const LOCAL_KINDS = new Set<SourceKind>(['note', 'document', 'code', 'file'])
 
 function kindLabel(result: Source): string {
+  if (result.kind === 'saved') return 'Saved'
   if (result.kind === 'history') return 'History'
   if (result.kind === 'note') return 'Obsidian'
   if (result.kind === 'document') return (result.extension || 'Document').replace(/^\./, '').toUpperCase()
@@ -32,6 +36,7 @@ function kindLabel(result: Source): string {
 
 function ResultIcon({ kind }: { kind?: SourceKind }) {
   const className = 'size-4'
+  if (kind === 'saved') return <Library className={className} />
   if (kind === 'history') return <History className={className} />
   if (kind === 'note') return <BookOpenText className={className} />
   if (kind === 'document') return <FileText className={className} />
@@ -103,14 +108,34 @@ export function SearchResultsPanel() {
   const query = useAppStore((state) => state.query)
   const setSourcePreview = useAppStore((state) => state.setSourcePreview)
   const [filter, setFilter] = useState<ResultFilter>('all')
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const visibleResults = searchResultsQuery === query ? searchResults : []
 
-  useEffect(() => setFilter('all'), [searchResultsQuery])
+  useEffect(() => {
+    setFilter('all')
+    setSelectedKeys(new Set())
+  }, [searchResultsQuery])
+
+  const getKey = (result: Source, index: number) => result.id || result.filePath || result.url || String(index)
+
+  const toggleKey = (key: string) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const selectedSources = useMemo(() => {
+    return visibleResults.filter((result, index) => selectedKeys.has(getKey(result, index)))
+  }, [visibleResults, selectedKeys])
 
   const filtered = useMemo(() => visibleResults.filter((result) => {
     if (filter === 'all') return true
     if (filter === 'web') return !result.kind || result.kind === 'web'
     if (filter === 'history') return result.kind === 'history' || result.sourceTypes?.includes('history')
+    if (filter === 'saved') return result.kind === 'saved'
     return result.kind ? LOCAL_KINDS.has(result.kind) : false
   }), [filter, visibleResults])
 
@@ -142,26 +167,29 @@ export function SearchResultsPanel() {
     web: visibleResults.filter((result) => !result.kind || result.kind === 'web').length,
     local: visibleResults.filter((result) => result.kind && LOCAL_KINDS.has(result.kind)).length,
     history: visibleResults.filter((result) => result.kind === 'history' || result.sourceTypes?.includes('history')).length,
+    saved: visibleResults.filter((result) => result.kind === 'saved').length,
   }
 
   return (
     <div className="space-y-3">
       <div className="sticky top-0 z-10 rounded-xl border border-border/60 bg-card/90 p-2 shadow-sm backdrop-blur-xl">
         <div className="flex flex-wrap items-center gap-1.5">
-          {(['all', 'web', 'local', 'history'] as ResultFilter[]).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setFilter(value)}
-              disabled={filterCounts[value] === 0}
-              className={cn(
-                'rounded-lg px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors disabled:opacity-35',
-                filter === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              )}
-            >
-              {value} <span className="ml-1 opacity-65">{filterCounts[value]}</span>
-            </button>
-          ))}
+          {(['all', 'web', 'local', 'history', 'saved'] as ResultFilter[])
+            .filter((value) => value !== 'saved' || filterCounts.saved > 0)
+            .map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setFilter(value)}
+                disabled={filterCounts[value] === 0}
+                className={cn(
+                  'rounded-lg px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors disabled:opacity-35',
+                  filter === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                )}
+              >
+                {value} <span className="ml-1 opacity-65">{filterCounts[value]}</span>
+              </button>
+            ))}
           <div className="ml-auto flex items-center gap-2 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
             {searchMeta?.semantic.requested && (
               <span className={cn('inline-flex items-center gap-1', searchMeta.semantic.mode === 'embedding-rerank' ? 'text-primary' : 'text-[oklch(0.68_0.13_75)]')}>
@@ -171,6 +199,23 @@ export function SearchResultsPanel() {
             <span className="inline-flex items-center gap-1"><ShieldCheck className="size-3" /> local-first</span>
           </div>
         </div>
+        {selectedKeys.size > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/50 pt-2 text-xs">
+            <span className="font-medium text-foreground">{selectedKeys.size} selected</span>
+            <SaveMenu
+              kind="sources"
+              label="Save selected"
+              captureFactory={() => captureCurrentResult({ selectedSources })}
+            />
+            <button
+              type="button"
+              onClick={() => setSelectedKeys(new Set())}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              Clear
+            </button>
+          </div>
+        )}
         {(searchMeta?.degraded || searchMeta?.semantic.warning) && (
           <p className="mt-1.5 border-t border-border/50 px-2 pt-1.5 text-[10px] text-[oklch(0.68_0.13_75)]">
             {searchMeta.degraded ? 'Live web was unavailable; surviving private sources are shown. ' : ''}
@@ -182,14 +227,32 @@ export function SearchResultsPanel() {
       {filtered.map((result, index) => {
         const local = result.kind ? LOCAL_KINDS.has(result.kind) : false
         const history = result.kind === 'history'
+        const isSaved = result.kind === 'saved'
+        const key = getKey(result, index)
+        const isSelected = selectedKeys.has(key)
         const content = (
-          <article className="group relative overflow-hidden rounded-xl border border-border/55 bg-card/55 px-4 py-3.5 transition-all duration-200 hover:-translate-y-px hover:border-primary/35 hover:bg-card hover:shadow-[0_12px_32px_-24px_oklch(0.2_0.03_250/0.7)]">
+          <article className={cn(
+            'group relative overflow-hidden rounded-xl border border-border/55 bg-card/55 px-4 py-3.5 transition-all duration-200 hover:-translate-y-px hover:border-primary/35 hover:bg-card hover:shadow-[0_12px_32px_-24px_oklch(0.2_0.03_250/0.7)]',
+            isSelected && 'border-primary/60 bg-primary/[0.04]'
+          )}>
             <div className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={(e) => {
+                  e.stopPropagation()
+                  toggleKey(key)
+                }}
+                onClick={(e) => e.stopPropagation()}
+                aria-label={`Select ${result.title || result.url}`}
+                className="mt-1 size-3.5 shrink-0 rounded border-border"
+              />
               <div className={cn(
                 'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border',
-                local ? 'border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-600' :
-                  history ? 'border-amber-500/25 bg-amber-500/[0.07] text-amber-600' :
-                    'border-primary/20 bg-primary/[0.06] text-primary'
+                isSaved ? 'border-[oklch(0.52_0.15_300/0.3)] bg-[oklch(0.52_0.15_300/0.08)] text-[oklch(0.52_0.15_300)]' :
+                  local ? 'border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-600' :
+                    history ? 'border-amber-500/25 bg-amber-500/[0.07] text-amber-600' :
+                      'border-primary/20 bg-primary/[0.06] text-primary'
               )}>
                 <ResultIcon kind={result.kind} />
               </div>
@@ -198,11 +261,26 @@ export function SearchResultsPanel() {
                   <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug tracking-[-0.01em] group-hover:text-primary">
                     <MatchText text={result.title || result.url} query={query} />
                   </h3>
-                  {!local && <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/45" />}
+                  {!local && !isSaved && <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/45" />}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
-                  <span className={cn('font-semibold', local ? 'text-emerald-600' : history ? 'text-amber-600' : 'text-primary')}>{kindLabel(result)}</span>
-                  {local ? (
+                  <span className={cn('font-semibold', isSaved ? 'text-[oklch(0.52_0.15_300)]' : local ? 'text-emerald-600' : history ? 'text-amber-600' : 'text-primary')}>{kindLabel(result)}</span>
+                  {isSaved && (
+                    <span className="rounded border border-[oklch(0.52_0.15_300/0.35)] bg-[oklch(0.52_0.15_300/0.1)] px-1 font-mono text-[8px] uppercase text-[oklch(0.52_0.15_300)]">
+                      saved in collections
+                    </span>
+                  )}
+                  {result.savedIn && result.savedIn.length > 0 && !isSaved && (
+                    <span className="rounded border border-[oklch(0.52_0.15_300/0.3)] px-1 font-mono text-[8px] uppercase text-[oklch(0.52_0.15_300)]" title="You kept this source in Collections before.">
+                      in collections
+                    </span>
+                  )}
+                  {isSaved ? (
+                    <>
+                      {result.savedItemTitle && <span className="normal-case tracking-normal">from “{result.savedItemTitle}”</span>}
+                      {result.savedAt && <span>{relativeTime(result.savedAt)}</span>}
+                    </>
+                  ) : local ? (
                     <>
                       <span className="normal-case tracking-normal" title={result.filePath}>{result.resourceLabel || result.filePath}</span>
                       {result.startLine && !result.metadataOnly && <span>L{result.startLine}{result.endLine && result.endLine !== result.startLine ? `–${result.endLine}` : ''}</span>}
@@ -234,10 +312,44 @@ export function SearchResultsPanel() {
           </article>
         )
 
+        if (isSaved) {
+          return (
+            <button
+              key={key}
+              type="button"
+              className="block w-full text-left"
+              onClick={() => {
+                setSourcePreview({
+                  type: 'saved',
+                  index,
+                  source: {
+                    itemId: result.id || '',
+                    itemTitle: result.savedItemTitle || result.title,
+                    savedIn: result.savedIn || [],
+                    evidenceId: null,
+                    type: result.savedType || 'saved-excerpt',
+                    title: result.title,
+                    text: result.snippet,
+                    url: result.url || null,
+                    filePath: result.filePath || null,
+                    startLine: result.startLine || null,
+                    endLine: result.endLine || null,
+                    publishedDate: result.publishedDate || null,
+                    retrievedAt: result.retrievedAt || null,
+                    savedAt: result.savedAt || Date.now(),
+                    answerStatus: 'extractive',
+                  },
+                })
+              }}
+            >
+              {content}
+            </button>
+          )
+        }
         if (local) {
           return (
             <button
-              key={result.id || `${result.filePath}-${index}`}
+              key={key}
               type="button"
               className="block w-full text-left"
               onClick={() => {
@@ -250,7 +362,7 @@ export function SearchResultsPanel() {
           )
         }
         return (
-          <a key={result.id || `${result.url}-${index}`} href={result.url} target="_blank" rel="noopener noreferrer" className="block">
+          <a key={key} href={result.url} target="_blank" rel="noopener noreferrer" className="block">
             {content}
           </a>
         )

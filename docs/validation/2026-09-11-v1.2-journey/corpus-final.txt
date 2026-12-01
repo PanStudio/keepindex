@@ -1,0 +1,28 @@
+KeepIndex correctness corpus · model= · http://localhost:5173
+FAIL world-seasons · 15.0s · web=12 local=0 · grounding=strong 100%
+  - answer missed /direct.{0,30}(?:sun|solar)|solar angle|day length|longer days/
+FAIL recent-bun-release · 12.0s · web=12 local=0 · grounding=strong 100%
+  - answer missed /bun-v1\.4\.0/
+FAIL http-retry-after · 10.8s · web=12 local=0 · grounding=strong 100%
+  - answer missed /delay-seconds/
+  - answer missed /non-negative|decimal integer/
+FAIL research-chunking · 47.7s · web=9 local=8 · grounding=weak 92%
+  - outcome was no_evidence: Research report contained citation identifiers outside the retrievable source pack
+  - answer missed /BM25/
+  - answer missed /local embedding|locally hosted|no cloud/
+  - stream missed done event
+  - invalid citations: 12
+  - grounding was weak, expected strong
+  - answer contained no recognized citations
+FAIL fusion-anthropic-agents · 17.6s · web=8 local=2 · grounding=weak 100%
+  - outcome was no_evidence: Answer contained citation identifiers outside the retrievable source pack
+  - answer missed /predefined.{0,80}(?:code paths|workflow)/
+  - answer missed /dynamic.{0,100}(?:process|tool use|direct)/
+  - answer missed /simplest solution|add complexity only|complexity only when/
+  - answer missed /latency.{0,60}cost|cost.{0,60}latency/
+  - answer missed /not independent(?:ly)?|non-independent|same[- ]origin|saved copy|rather than independent(?:ly)?|(?:cannot|did not|never).{0,100}independent(?:ly)?/
+  - answer missed /\[\d+\]/
+  - invalid citations: L4, L5, L8
+  - grounding was weak, expected strong
+  - answer contained no recognized citations
+0/5 cases passed

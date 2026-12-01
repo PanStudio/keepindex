@@ -11,7 +11,7 @@ const MAX_BACKUP_IMPORT_BYTES = 10_000_000
 const MAX_CLIENT_STORAGE_VALUE_BYTES = 5_000_000
 
 type BackupServerState = {
-  collections: unknown[]
+  collections: Record<string, unknown> | unknown[]
   history: unknown[]
   session: unknown | null
   knowledgeResources: Array<{ path: string; label?: string }>
@@ -34,8 +34,8 @@ async function readJson(url: string): Promise<Record<string, unknown>> {
 }
 
 export async function createStateBackup(): Promise<KeepIndexBackup> {
-  const [collections, history, session, knowledge] = await Promise.all([
-    readJson('/api/collections'),
+  const [libraryExport, history, session, knowledge] = await Promise.all([
+    readJson('/api/library/export?format=json'),
     readJson('/api/history?limit=200'),
     readJson('/api/session'),
     readJson('/api/knowledge/status'),
@@ -56,7 +56,7 @@ export async function createStateBackup(): Promise<KeepIndexBackup> {
     exportedAt: new Date().toISOString(),
     clientStorage,
     server: {
-      collections: Array.isArray(collections.items) ? collections.items : [],
+      collections: libraryExport,
       history: Array.isArray(history.history) ? history.history : [],
       session: session.session ?? null,
       knowledgeResources: resources.flatMap((resource) => {
@@ -106,8 +106,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseServerState(value: unknown): BackupServerState {
   if (!isRecord(value)) throw new Error('This is not a supported KeepIndex backup.')
   const { collections, history, session, knowledgeResources } = value
+  const isValidCollections =
+    (Array.isArray(collections) && collections.every(isRecord)) ||
+    (isRecord(collections) && (collections.schema === 'keepindex-library' || Array.isArray(collections.items)))
   if (
-    !Array.isArray(collections) || !collections.every(isRecord) ||
+    !isValidCollections ||
     !Array.isArray(history) || !history.every(isRecord) ||
     (session !== null && !isRecord(session)) ||
     !Array.isArray(knowledgeResources)
@@ -190,15 +193,17 @@ export async function restoreStateBackup(
 ): Promise<void> {
   onProgress?.('Clearing current shared state…')
   await Promise.all([
-    sendJson('/api/collections', 'DELETE'),
+    sendJson('/api/library?confirm=permanent', 'DELETE'),
     sendJson('/api/history', 'DELETE'),
     sendJson('/api/session', 'DELETE'),
     sendJson('/api/knowledge/clear', 'POST'),
   ])
 
   onProgress?.('Restoring collections and history…')
-  for (const item of backup.server.collections.slice(0, 500)) {
-    await sendJson('/api/collections', 'POST', item)
+  if (isRecord(backup.server.collections)) {
+    await sendJson('/api/library/import', 'POST', backup.server.collections)
+  } else if (Array.isArray(backup.server.collections) && backup.server.collections.length > 0) {
+    await sendJson('/api/library/import-legacy', 'POST', { items: backup.server.collections, origin: 'legacy-server' })
   }
   for (const entry of backup.server.history.slice(0, 200).reverse()) {
     if (!entry || typeof entry !== 'object') continue

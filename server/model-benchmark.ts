@@ -37,7 +37,7 @@ export const MODEL_BENCHMARK_CASES: ModelBenchmarkCase[] = [
       doc('4', 'Aster Coder prereleases', 'v0.5.0-beta.1 published 2026-09-11. This is an experimental prerelease, not a stable release.'),
     ],
     facts: [fact('0\\.4\\.7', '1'), fact('2026-09-10|September 10,? 2026|10 September 2026', '1'), fact('stale workspace handles', '1'), fact('offline diagnostics', '1')],
-    forbidden: ['billing automation', 'court-form', 'multi-agent orchestration', 'CLIO Relay'],
+    forbidden: ['billing automation', 'court-form', 'multi-agent orchestration', 'Lyra Relay'],
   },
   {
     id: 'missing-evidence', task: 'answer', query: 'What is Mira Solen\'s birth date and doctoral university?',

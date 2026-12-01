@@ -20,6 +20,10 @@ export type SystemHealth = {
   }
   database: boolean
   activeModel?: string
+  aiConnectionId?: string
+  aiConnectionName?: string
+  /** Where the selected AI endpoint runs. Remote endpoints receive prompts and excerpts. */
+  aiConnectionScope?: 'local' | 'remote'
   modelCount: number
   knowledge: { resources: number; unavailable: number; score: number }
   latencyMs: { llm: number; searxng: number }

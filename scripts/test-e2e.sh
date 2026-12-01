@@ -12,7 +12,7 @@ if [[ ! "$KEEPINDEX_E2E_PORT" =~ ^[0-9]+$ ]] \
 fi
 
 KEEPINDEX_E2E_ORIGIN="http://127.0.0.1:${KEEPINDEX_E2E_PORT}"
-KEEPINDEX_E2E_LOG="/tmp/keepindex-playwright-vite-${KEEPINDEX_E2E_PORT}.log"
+KEEPINDEX_E2E_LOG="${TMPDIR:-/tmp}/keepindex-playwright-vite-${KEEPINDEX_E2E_PORT}.log"
 KEEPINDEX_E2E_SERVER_PID=""
 
 cleanup() {

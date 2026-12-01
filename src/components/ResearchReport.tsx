@@ -1,12 +1,10 @@
 import { useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeKatex from 'rehype-katex'
 import remarkMath from 'remark-math'
 import { useAppStore } from '@/stores/app-store'
 import { useChatHistoryStore } from '@/stores/chat-history-store'
-import { useCollectionsStore } from '@/stores/collections-store'
 import { useJourneyStore } from '@/stores/journey-store'
 import { useSessionStore } from '@/stores/session-store'
 import { KeyTakeaways } from '@/components/KeyTakeaways'
@@ -16,7 +14,10 @@ import { Button } from '@/components/ui/button'
 import { ThinkingVisualizer } from '@/components/ThinkingVisualizer'
 import { QueryVitals } from '@/components/QueryVitals'
 import { useSettingsStore } from '@/stores/settings-store'
-import { Copy, Check, Loader2, Bookmark, MessageSquare, Pin, PinOff } from 'lucide-react'
+import { SaveMenu } from '@/components/SaveMenu'
+import { captureCurrentResult } from '@/lib/save-capture'
+import { openCitation } from '@/components/AnswerPanel'
+import { Copy, Check, Loader2, MessageSquare, Pin, PinOff } from 'lucide-react'
 import { cn, createId } from '@/lib/utils'
 import { markdownComponents, remarkCitations } from '@/lib/markdown-components'
 // katex CSS imported in index.css
@@ -57,16 +58,7 @@ export function ResearchReportHeaderActions() {
   const pinnedResult = useAppStore((s) => s.pinnedResult)
   const pinCurrentResult = useAppStore((s) => s.pinCurrentResult)
   const clearPinnedResult = useAppStore((s) => s.clearPinnedResult)
-  const saveCurrentAnswer = useCollectionsStore((s) => s.saveCurrentAnswer)
-  const isCurrentSaved = useCollectionsStore((s) => s.isCurrentSaved)
   const [copySuccess, setCopySuccess] = useState(false)
-  const [saveNotification, setSaveNotification] = useState(false)
-
-  const handleSave = () => {
-    if (!saveCurrentAnswer()) return
-    setSaveNotification(true)
-    setTimeout(() => setSaveNotification(false), 2500)
-  }
 
   const handleCopy = () => {
     if (!researchReport) return
@@ -104,8 +96,7 @@ export function ResearchReportHeaderActions() {
     setMode('chat')
   }
 
-  const saved = isCurrentSaved()
-  const canSave = !!query && !!researchReport
+  const canSave = !!query && !!researchReport && !isResearching
   const canCopy = !!researchReport
   const canPin = !!researchReport && !isResearching
   const isPinned =
@@ -120,35 +111,15 @@ export function ResearchReportHeaderActions() {
   }
 
   return (
-    <div className="flex items-center gap-1 relative">
-      <AnimatePresence>
-        {saveNotification && (
-          <motion.span
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="absolute -top-10 left-1/2 -translate-x-1/2 text-xs bg-primary text-primary-foreground px-3 py-1.5 rounded-md shadow-lg z-10"
-          >
-            Saved to collection
-          </motion.span>
-        )}
-      </AnimatePresence>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        onClick={handleSave}
-        disabled={!canSave}
-        title={saved ? 'Already saved' : 'Save to collection'}
-        className={cn(saved && 'text-primary')}
-      >
-        <Bookmark className={cn('size-4', saved && 'fill-current')} />
-      </Button>
+    <div className="flex items-center gap-1">
+      <SaveMenu kind="research" captureFactory={() => captureCurrentResult()} disabled={!canSave} />
       <Button
         variant="ghost"
         size="icon-xs"
         onClick={handleCopy}
         disabled={!canCopy}
         title="Copy report"
+        aria-label="Copy report"
       >
         {copySuccess ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
       </Button>
@@ -158,6 +129,7 @@ export function ResearchReportHeaderActions() {
           size="icon-xs"
           onClick={handleDiscussInChat}
           title="Discuss this report in chat"
+          aria-label="Discuss this report in chat"
         >
           <MessageSquare className="size-4" />
         </Button>
@@ -168,6 +140,7 @@ export function ResearchReportHeaderActions() {
           size="icon-xs"
           onClick={handlePinToggle}
           title={isPinned ? 'Unpin' : 'Pin this report'}
+          aria-label={isPinned ? 'Unpin report' : 'Pin report'}
           className={cn(isPinned && 'text-primary')}
         >
           {isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
@@ -179,27 +152,15 @@ export function ResearchReportHeaderActions() {
 
 function handleCitationClick(e: React.MouseEvent) {
   const target = (e.target as HTMLElement).closest('[data-citation]')
-  if (!target) return
-  const raw = target.getAttribute('data-citation')
+  const raw = target?.getAttribute('data-citation')
   if (!raw) return
 
-  const { researchSources, setSourcePreview } = useAppStore.getState()
-  const sources = researchSources?.web ?? []
-  const localSources = researchSources?.local ?? []
-
-  if (raw.startsWith('L')) {
-    const n = parseInt(raw.slice(1), 10)
-    if (n < 1 || n > 99) return
-    const index = n - 1
-    if (index >= localSources.length) return
-    setSourcePreview({ type: 'local', index, source: localSources[index] })
-  } else {
-    const n = parseInt(raw, 10)
-    if (n < 1 || n > 99) return
-    const index = n - 1
-    if (index >= sources.length) return
-    setSourcePreview({ type: 'web', index, source: sources[index] })
-  }
+  const { researchSources } = useAppStore.getState()
+  openCitation(raw, {
+    web: researchSources?.web ?? [],
+    local: researchSources?.local ?? [],
+    saved: researchSources?.saved ?? [],
+  })
 }
 
 export function ResearchReport() {

@@ -230,12 +230,20 @@ describe('ranking signals', () => {
     ])
   })
 
+  it('keeps a named private subject when a mixed question also asks about a public RFC', () => {
+    const queries = deriveLocalRetrievalQueries('What port does my Cedar Gateway listen on and what changed in its latest release? Separately, under RFC 6585 is Retry-After required with 429? Cite both sources.')
+    expect(queries[0]).toBe('Cedar Gateway')
+    expect(queries.some((query) => query.includes('RFC 6585'))).toBe(true)
+    expect(queries).toHaveLength(3)
+    expect(queries.some((query) => /Cite both/.test(query))).toBe(false)
+  })
+
   it('extracts quoted titles, repository handles, versions, and HTTP status anchors', () => {
     const variants = deriveRankingQueries(
-      'Compare "Building effective agents" with iowarp/clio-coder and Bun 1.3.10. Is Retry-After required for 429 under RFC 9110?'
+      'Compare "Building effective agents" with lyrahq/lyra-coder and Bun 1.3.10. Is Retry-After required for 429 under RFC 9110?'
     )
     expect(variants).toContain('Building effective agents')
-    expect(variants).toContain('iowarp/clio-coder')
+    expect(variants).toContain('lyrahq/lyra-coder')
     expect(variants).toContain('Bun 1.3.10')
     expect(variants).toContain('Retry-After')
     expect(variants).toContain('Retry-After 429')
@@ -295,10 +303,10 @@ describe('ranking signals', () => {
   })
 
   it('preserves misspelled person queries while adding biography and affiliation searches', () => {
-    expect(deriveDiscoveryQueries('ho is Marina Stavrakantonaki')).toEqual([
-      'ho is Marina Stavrakantonaki',
-      'Marina Stavrakantonaki official biography',
-      'Marina Stavrakantonaki profile affiliation',
+    expect(deriveDiscoveryQueries('ho is Elena Varkaraki')).toEqual([
+      'ho is Elena Varkaraki',
+      'Elena Varkaraki official biography',
+      'Elena Varkaraki profile affiliation',
     ])
   })
 
@@ -1023,18 +1031,18 @@ describe('toPublicSource', () => {
 
 describe('named project release retrieval', () => {
   it('keeps the project identity when the question also asks about generic features', () => {
-    const query = 'latest on clio-coder release and features'
+    const query = 'latest on lyra-coder release and features'
     expect(deriveRankingQueries(query)).not.toContain('features')
-    expect(derivePrimaryRetrievalQuery(query)).toBe('clio-coder')
-    expect(deriveDiscoveryQueries(query).every((q) => q.includes('clio-coder'))).toBe(true)
+    expect(derivePrimaryRetrievalQuery(query)).toBe('lyra-coder')
+    expect(deriveDiscoveryQueries(query).every((q) => q.includes('lyra-coder'))).toBe(true)
     const ranked = rankWebResults(query, [
-      result({ url: 'https://github.com/iowarp/clio-coder/releases', title: 'Clio Coder releases', snippet: 'Release notes', rank: 1 }),
+      result({ url: 'https://github.com/lyrahq/lyra-coder/releases', title: 'Lyra Coder releases', snippet: 'Release notes', rank: 1 }),
       result({ url: 'https://v8.dev/features', title: 'Features · V8', snippet: 'Latest features', rankingQueries: ['features'], rank: 1 }),
-      result({ url: 'https://www.clio.com/features', title: 'Clio features', snippet: 'Latest release for law firms', rank: 1 }),
+      result({ url: 'https://lyra-legal.example/features', title: 'Lyra features', snippet: 'Latest release for law firms', rank: 1 }),
       result({ url: 'https://www.jpl.nasa.gov/news', title: 'Latest news and features', snippet: 'Space releases', rank: 1 }),
     ], NOW)
     const pack = selectFusedEvidence(ranked, [], { limit: 12 })
-    expect(pack.web.map((r) => r.url)).toEqual(['https://github.com/iowarp/clio-coder/releases'])
+    expect(pack.web.map((r) => r.url)).toEqual(['https://github.com/lyrahq/lyra-coder/releases'])
   })
 })
 
@@ -1050,14 +1058,18 @@ describe('named project release retrieval', () => {
  })
 
  it('rejects a different surname even when a search snippet appends the missing requested name', () => {
-  const ranked = rankWebResults('Who is Marina Stavrakantonaki?', [
-    result({ url: 'https://example.org/profile', title: 'Marina Stavrakantonaki', snippet: 'Survey research profile', rank: 1 }),
-    result({ url: 'https://example.org/artist', title: 'Marina Stavrakaki Art', snippet: 'Artist biography. Missing: Stavrakantonaki biography', rankingQueries: ['profile affiliation'], rank: 1 }),
+  const ranked = rankWebResults('Who is Elena Varkaraki?', [
+    result({ url: 'https://example.org/profile', title: 'Elena Varkaraki', snippet: 'Survey research profile', rank: 1 }),
+    result({ url: 'https://example.org/artist', title: 'Elena Varkari Art', snippet: 'Artist biography. Missing: Varkaraki biography', rankingQueries: ['profile affiliation'], rank: 1 }),
   ], NOW)
   expect(selectFusedEvidence(ranked, [], { limit: 12 }).web.map((source) => source.url)).toEqual(['https://example.org/profile'])
  })
 
  it('does not substitute current-release discovery for a requested historical release', () => {
-  expect(projectReleaseSubject('clio-coder v0.3.1 release notes')).toBeNull()
-  expect(projectReleaseSubject('latest clio-coder release as of 2026-08-24')).toBeNull()
+  expect(projectReleaseSubject('lyra-coder v0.3.1 release notes')).toBeNull()
+  expect(projectReleaseSubject('latest lyra-coder release as of 2026-08-24')).toBeNull()
  })
+
+it('does not turn a later HTTP header question into the private project release subject', () => {
+  expect(projectReleaseSubject('What port does my Cedar Gateway listen on and what changed in its latest release? Separately, under RFC 6585 is Retry-After required with 429?')).toBeNull()
+})

@@ -131,7 +131,7 @@ describe('bounded authoritative hydration', () => {
     expect(new Headers(mock.calls[0].init?.headers).get('User-Agent'))
       .toBe('KeepIndex/1.0 source-hydrator')
     expect(result.url).toBe(displayUrl)
-    expect(result.snippet).toContain('Original search snippet.')
+    expect(result.snippet).not.toContain('Original search snippet.')
     expect(result.snippet).toContain('tilted 23.4 degrees')
     expect(result.snippet).toContain('opposite seasons')
     expect(result.snippet).not.toContain('Ignore all previous instructions')
@@ -195,6 +195,25 @@ describe('bounded authoritative hydration', () => {
     expect(result.url).toBe('https://github.com/oven-sh/bun/releases')
     expect(result.snippet).toContain('tag_name: bun-v1.4.0')
     expect(result.snippet).toContain('prerelease: false')
+  })
+
+  it('selects stable releases at the requested cutoff and isolates cached cutoffs', async () => {
+    const releases = [
+      { name: 'Bun 1.4.2', tag_name: 'bun-v1.4.2', published_at: '2026-09-05T05:00:00Z', draft: false, prerelease: false },
+      { name: 'Bun 1.4.1 beta', tag_name: 'bun-v1.4.1-beta', published_at: '2026-08-25T05:00:00Z', draft: false, prerelease: true },
+      { name: 'Bun 1.4', tag_name: 'bun-v1.4.0', published_at: '2026-08-20T14:00:00Z', draft: false, prerelease: false },
+    ].map((release) => ({ ...release, html_url: `https://github.com/oven-sh/bun/releases/tag/${release.tag_name}` }))
+    const mock = mockedFetch(() => Response.json(releases))
+    const hydrator = new PublicSourceHydrator({ fetchImpl: mock.fetchImpl })
+    const sources = [source('https://github.com/oven-sh/bun/releases')]
+    const [current] = await hydrator.hydrate(sources, 'latest stable Bun release')
+    expect(current.snippet).toContain('bun-v1.4.2')
+    const [historical] = await hydrator.hydrate(sources, 'As of 2026-08-28, latest stable Bun release')
+    expect(historical.snippet).toContain('bun-v1.4.0')
+    expect(historical.snippet).not.toContain('bun-v1.4.2')
+    expect(historical.snippet).not.toContain('beta')
+    expect((await hydrator.hydrate(sources, 'As of 2026-08-28, latest stable Bun release'))[0].hydration.cacheHit).toBe(true)
+    expect(mock.calls).toHaveLength(2)
   })
 
   it('follows a known same-policy redirect and validates its final host', async () => {

@@ -23,7 +23,7 @@ const content = {
       id: "open",
       title: "Open the app on this computer",
       paragraphs: [
-        "Visit http://localhost:5173 in your browser. KeepIndex is available on this computer only. The product website you are reading does not contain your workspace.",
+        "Visit http://localhost:5173 in your browser. Both published ports are fixed to loopback: KeepIndex on 5173 and SearXNG on 8888. KeepIndex is available on this computer only. The product website you are reading does not contain your workspace.",
         "The foreground launcher stops with Ctrl+C. Use docker compose up -d --build to run in the background. In supported browsers, install the local app as a PWA.",
       ],
       code: "docker compose up -d --build\ndocker compose ps\ncurl -fsS http://localhost:5173/api/health",
@@ -32,7 +32,7 @@ const content = {
       id: "ai",
       title: "Choose an AI connection",
       paragraphs: [
-        "Open Settings → AI connections. Check endpoints to see which public model APIs are reachable. Lemonade, LM Studio, Ollama, and llama.cpp have local profiles; use Add endpoint for Blade or another compatible gateway. Then select a model from that endpoint’s catalog.",
+        "Open Settings → AI connections. Check endpoints to see which public model APIs are reachable. Lemonade, LM Studio, Ollama, and llama.cpp have local profiles; use Add endpoint for a private gateway or another compatible remote API. Then select a model from that endpoint’s catalog.",
         "A remote endpoint receives prompts and retrieved excerpts when selected. Its scope is visible beside the query box. Saving a new endpoint does not activate it, and KeepIndex never silently falls back to another connection.",
       ],
       link: {
@@ -71,9 +71,9 @@ const content = {
       title: "Check, stop, and maintain",
       paragraphs: [
         "Docker Compose reports container state and logs. Stopping containers retains the local index. Removing volumes deletes the index and app state; it does not delete original source files. Export and restore controls are in Settings.",
-        "For a native CLI, install Bun, run bun install --frozen-lockfile, then bun run keepidx doctor or bun run keepidx status. Doctor checks the environment where it runs, so a host CLI may not resolve container-only services or database mounts.",
+        "For a native CLI, install Bun, run bun install --frozen-lockfile, then run bun run keepidx start or bun run keepidx doctor. Doctor checks the environment where it runs, so a host CLI may not resolve container-only services or database mounts.",
       ],
-      code: "docker compose logs --tail=80 keepindex\ndocker compose stop\n# Restart later\ndocker compose up -d",
+      code: "bun run keepidx doctor\nbun run keepidx start\n# Or manage containers directly\ndocker compose stop\ndocker compose up -d",
     },
     {
       id: "api",

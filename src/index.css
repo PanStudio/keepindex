@@ -428,6 +428,12 @@ body::before {
 }
 
 .dark .citation-pill-local { color: oklch(0.76 0.14 165); }
+.citation-pill-saved {
+  color: oklch(0.52 0.15 300);
+  border-color: oklch(0.52 0.15 300 / 0.3);
+  background: oklch(0.52 0.15 300 / 0.07);
+}
+.dark .citation-pill-saved { color: oklch(0.78 0.12 300); }
 
 @keyframes hero-rise {
   from { opacity: 0; transform: translateY(18px); }

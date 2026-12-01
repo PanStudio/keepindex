@@ -1,3 +1,4 @@
+import { IntelligenceChoice } from '@/components/IntelligenceSettings'
 import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Cpu, ChevronDown, Check, Sparkles, RefreshCw, Search } from 'lucide-react'
@@ -59,13 +60,15 @@ export function ModelSelectorDropdown() {
   )
 
   const handleSelect = (model: ModelInfo) => {
+    useSettingsStore.getState().setIntelligenceChoice('selected')
     setSelectedModel(model.id)
     setIsOpen(false)
     setSearch('')
   }
 
   return (
-    <div ref={dropdownRef} className="relative">
+    <div ref={dropdownRef} className="relative flex items-center gap-2">
+      <IntelligenceChoice />
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}

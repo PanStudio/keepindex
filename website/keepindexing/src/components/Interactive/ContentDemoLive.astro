@@ -13,20 +13,20 @@ const { render = true } = Astro.props;
       <div class="searchdemo_top">
         <>
           <span>KeepIndex / your workspace</span>
-          <span>Illustrative example · sample data</span>
+          <span>Interactive walkthrough · synthetic demonstration data</span>
         </>
       </div>
       <div class="searchdemo_query">
         <>
           <span aria-hidden="true">⌕</span>
-          <p>What did I learn about restoring my backups?</p>
-          <span class="searchdemo_scope">This computer</span>
+          <p>What is the Kestrel audit retention policy?</p>
+          <span class="searchdemo_scope">All sources</span>
         </>
       </div>
       <div
         class="searchdemo_tabs"
         role="tablist"
-        aria-label="Example result mode"
+        aria-label="Example workflow steps"
       >
         <button
           type="button"
@@ -35,7 +35,7 @@ const { render = true } = Astro.props;
           aria-controls="example-search"
           aria-selected="true"
         >
-          Search
+          1. Search
         </button>
         <button
           type="button"
@@ -45,17 +45,27 @@ const { render = true } = Astro.props;
           aria-selected="false"
           tabindex="-1"
         >
-          Answer
+          2. Inspect evidence
         </button>
         <button
           type="button"
           role="tab"
-          id="example-research-tab"
-          aria-controls="example-research"
+          id="example-save-tab"
+          aria-controls="example-save"
           aria-selected="false"
           tabindex="-1"
         >
-          Research
+          3. Keep in Collections
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="example-recall-tab"
+          aria-controls="example-recall"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          4. Find it again
         </button>
       </div>
       <div class="searchdemo_body">
@@ -67,41 +77,41 @@ const { render = true } = Astro.props;
         >
           <div class="searchdemo_result">
             <>
-              <span class="searchdemo_kind">VAULT · Markdown</span>
+              <span class="searchdemo_kind">LOCAL VAULT · Markdown</span>
               <Heading tag="h3" variant="h4">
-                A backup is only useful if I can restore it
+                Kestrel audit retention policy
               </Heading>
               <p>
-                Run a restore drill before relying on a backup. Keep the
-                recovery instructions next to the checklist.
+                The approved Kestrel retention policy keeps audit archives for
+                37 days with mandatory encryption before cold tier migration.
               </p>
-              <small>notes / backup-drill.md</small>
+              <small>notes / compliance / kestrel-retention.md</small>
             </>
           </div>
           <div class="searchdemo_result">
             <>
-              <span class="searchdemo_kind">FILES · Text</span>
+              <span class="searchdemo_kind">LOCAL DOCS · Text</span>
               <Heading tag="h3" variant="h4">
-                Weekend restore checklist
+                Storage tier migration rules
               </Heading>
               <p>
-                Restore into an empty folder. Compare checksums. Record the
-                recovery time.
+                Audit archive rules: 37 days retention required before moving to
+                cold storage. All ledger entries must carry verified checksums.
               </p>
-              <small>projects / restore-checklist.txt</small>
+              <small>docs / infrastructure / storage-rules.txt</small>
             </>
           </div>
           <div class="searchdemo_result">
             <>
-              <span class="searchdemo_kind">HISTORY · Visited page</span>
+              <span class="searchdemo_kind">WEB · SearXNG</span>
               <Heading tag="h3" variant="h4">
-                Restoring from a backup — restic documentation
+                Archive encryption specifications
               </Heading>
               <p>
-                A page you visited about restoring snapshots and choosing a
-                destination.
+                Normative standards for encrypted audit ledgers and archival
+                retention schedules across distributed storage systems.
               </p>
-              <small>restic.readthedocs.io · title and visit metadata</small>
+              <small>standards.example.org / archive-protocols</small>
             </>
           </div>
         </div>
@@ -113,82 +123,177 @@ const { render = true } = Astro.props;
           hidden
         >
           <>
-            <span class="searchdemo_kind">ANSWER · Local model example</span>
+            <span class="searchdemo_kind">
+              ANSWER & EVIDENCE LEDGER · Local model
+            </span>
             <Heading tag="h3" variant="h3">
-              Practice the recovery, too.
+              Kestrel retains audit archives for 37 days.
             </Heading>
           </>
           <p>
-            Your notes emphasize testing a restore before you rely on a backup.
-            Keep the recovery steps beside the checklist.{" "}
+            Kestrel keeps audit archives for 37 days with mandatory encryption
+            before cold storage migration.{" "}
             <a href="#example-source-one">[L1]</a>
           </p>
           <p>
-            Your checklist adds three concrete steps: restore into an empty
-            folder, compare checksums, and record how long it takes.{" "}
+            Storage tier migration rules require verified checksums on all
+            ledger entries before transfer.{" "}
             <a href="#example-source-two">[L2]</a>
+          </p>
+          <p>
+            Encryption requirements adhere to documented ledger archive
+            specifications. <a href="#example-source-three">[1]</a>
           </p>
           <details id="example-source-one">
             <>
-              <summary>[L1] Inspect the note</summary>
+              <summary>[L1] Inspect local vault note</summary>
               <blockquote>
-                “Run a restore drill before relying on a backup. Keep the
-                recovery instructions next to the checklist.”
+                “The approved Kestrel retention policy keeps audit archives for
+                37 days with mandatory encryption.”
               </blockquote>
-              <small>Sample source: notes / backup-drill.md</small>
+              <small>
+                Sample source: notes / compliance / kestrel-retention.md (lines
+                14–16)
+              </small>
             </>
           </details>
           <details id="example-source-two">
             <>
-              <summary>[L2] Inspect the checklist</summary>
+              <summary>[L2] Inspect local storage documentation</summary>
               <blockquote>
-                “Restore into an empty folder. Compare checksums. Record the
-                recovery time.”
+                “Audit archive rules: 37 days retention required before moving
+                to cold storage.”
               </blockquote>
-              <small>Sample source: projects / restore-checklist.txt</small>
+              <small>
+                Sample source: docs / infrastructure / storage-rules.txt (lines
+                42–44)
+              </small>
             </>
           </details>
+          <details id="example-source-three">
+            <>
+              <summary>[1] Inspect web specification</summary>
+              <blockquote>
+                “Normative standards for encrypted audit ledgers and archival
+                retention schedules.”
+              </blockquote>
+              <small>
+                Sample source: standards.example.org / archive-protocols
+              </small>
+            </>
+          </details>
+          <p class="searchdemo_caveat">
+            Citations map claims directly to admitted excerpts. Grounding
+            validation withholds answers that lack sufficient evidence support.
+          </p>
         </div>
         <div
           role="tabpanel"
-          id="example-research"
-          aria-labelledby="example-research-tab"
+          id="example-save"
+          aria-labelledby="example-save-tab"
+          tabindex="0"
+          hidden
+        >
+          <>
+            <span class="searchdemo_kind">COLLECTIONS · Saved knowledge</span>
+            <Heading tag="h3" variant="h3">
+              Keep the answer and its evidence ledger.
+            </Heading>
+          </>
+          <div class="searchdemo_card">
+            <div class="searchdemo_card_header">
+              <span class="searchdemo_card_title">
+                Kestrel audit archive retention policy
+              </span>
+              <span class="searchdemo_badge">Saved item</span>
+            </div>
+            <div class="searchdemo_meta">
+              <span>Collection: Infrastructure & Compliance</span>
+              <span>Tags: #kestrel, #audit, #encryption</span>
+            </div>
+            <div class="searchdemo_presets">
+              <span>Save preset: Complete (with evidence ledger)</span>
+              <small>
+                Presets available: Complete · Selected passage · Prose only ·
+                Links only · Local pointers
+              </small>
+            </div>
+            <blockquote>
+              “Kestrel keeps audit archives for 37 days with mandatory
+              encryption before cold storage migration. [L1] All ledger entries
+              require verified checksums. [L2]”
+            </blockquote>
+            <div class="searchdemo_card_footer">
+              <span>Retained evidence: 2 local citations, 1 web citation</span>
+              <span>Note: Ready for Q3 compliance review.</span>
+            </div>
+          </div>
+          <p class="searchdemo_caveat">
+            Items saved in Collections remain on your computer and participate
+            in future retrieval.
+          </p>
+        </div>
+        <div
+          role="tabpanel"
+          id="example-recall"
+          aria-labelledby="example-recall-tab"
           tabindex="0"
           hidden
         >
           <>
             <span class="searchdemo_kind">
-              RESEARCH · Example investigation
+              ACTIVE RECALL · Subsequent query
             </span>
             <Heading tag="h3" variant="h3">
-              Turn scattered notes into a plan.
+              Your saved knowledge informs later answers.
             </Heading>
           </>
-          <ol>
+          <div class="searchdemo_subquery">
+            <span aria-hidden="true">⌕</span>
+            <p>Prepare migration checklist for storage archives</p>
+          </div>
+          <p>
+            Follow the approved 37-day retention schedule with mandatory
+            encryption before migrating archives.{" "}
+            <a href="#example-source-saved">[S1]</a>
+          </p>
+          <p>
+            Verify target volume mount points and permissions before starting
+            the data transfer. <a href="#example-source-local">[L1]</a>
+          </p>
+          <details id="example-source-saved">
             <>
-              <li>
-                <strong>Find the advice.</strong> Read your backup drill note
-                and restore checklist.
-              </li>
-              <li>
-                <strong>Compare the steps.</strong> Connect recovery
-                instructions with the checksum and timing checks.
-              </li>
-              <li>
-                <strong>Identify the gap.</strong> These example notes contain
-                no measured recovery time. Run a drill before estimating one.
-              </li>
+              <summary>[S1] Inspect saved Collection item</summary>
+              <blockquote>
+                “Kestrel audit archive retention policy (Saved in Collections
+                under Infrastructure & Compliance)”
+              </blockquote>
+              <small>Saved answer with evidence ledger · cited as [S1]</small>
             </>
-          </ol>
+          </details>
+          <details id="example-source-local">
+            <>
+              <summary>[L1] Inspect notes / storage-migration.md</summary>
+              <blockquote>
+                “Ensure target storage volumes are mounted read-write with
+                sufficient capacity.”
+              </blockquote>
+              <small>
+                Local file: notes / storage-migration.md (lines 8–10)
+              </small>
+            </>
+          </details>
           <p class="searchdemo_caveat">
-            Real results depend on your sources and model. Citations help you
-            inspect an answer; they do not guarantee it is correct.
+            Saved knowledge contributes visible [S n] citations to new answers.
+            You can scope searches to specific collections or exclude saved
+            knowledge at any time.
           </p>
         </div>
       </div>
       <div class="searchdemo_bottom">
-        This example runs entirely in this page. It does not access your files,
-        history, or local KeepIndex installation.
+        This demonstration uses fictional sample data and executes entirely
+        within this page. It does not access your files or local KeepIndex
+        installation.
       </div>
     </div>
   )
@@ -292,6 +397,7 @@ const { render = true } = Astro.props;
         gap: 1.5rem;
         padding: 0 1.5rem;
         border-bottom: 0.0625rem solid #d4d7c8;
+        overflow-x: auto;
       }
       .searchdemo_tabs button {
         padding: 0.75rem 0.25rem;
@@ -299,6 +405,7 @@ const { render = true } = Astro.props;
         border-bottom: 0.15rem solid transparent;
         font-size: 0.85rem;
         cursor: pointer;
+        white-space: nowrap;
       }
       .searchdemo_tabs button[aria-selected="true"] {
         color: #13211a;
@@ -353,13 +460,77 @@ const { render = true } = Astro.props;
         margin: 1rem 0;
         line-height: 1.7;
       }
-      ol {
-        padding-left: 1.25rem;
-        margin-top: 1rem;
+      .searchdemo_card {
+        border: 0.0625rem solid #b8c1ac;
+        border-radius: 0.5rem;
+        padding: 1.25rem;
+        background: #ffffff;
+        margin: 1rem 0;
       }
-      li {
-        padding: 0.65rem 0;
-        line-height: 1.7;
+      .searchdemo_card_header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 0.75rem;
+      }
+      .searchdemo_card_title {
+        font-weight: 600;
+        font-size: 1.05rem;
+      }
+      .searchdemo_badge {
+        font-size: 0.7rem;
+        padding: 0.25rem 0.5rem;
+        background: #dcebd8;
+        color: #28793b;
+        border-radius: 0.25rem;
+        font-weight: 550;
+      }
+      .searchdemo_meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        font-size: 0.8rem;
+        color: #52604e;
+        margin-bottom: 0.75rem;
+      }
+      .searchdemo_presets {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 0.75rem;
+        background: #f4f5ec;
+        border-radius: 0.35rem;
+        font-size: 0.8rem;
+        color: #13211a;
+      }
+      .searchdemo_card_footer {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        font-size: 0.75rem;
+        color: #52604e;
+        border-top: 0.0625rem solid #e4e7d8;
+        padding-top: 0.75rem;
+        margin-top: 0.75rem;
+      }
+      .searchdemo_subquery {
+        border: 0.0625rem solid #b8c1ac;
+        border-radius: 0.4rem;
+        padding: 0.75rem 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+        background: #ffffff;
+      }
+      .searchdemo_subquery > span {
+        font-size: 1.25rem;
+      }
+      .searchdemo_subquery p {
+        font-size: 0.95rem;
+        font-weight: 550;
+        margin: 0;
       }
       .searchdemo_caveat {
         padding-top: 1.5rem;

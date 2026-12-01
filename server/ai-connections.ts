@@ -1,3 +1,5 @@
+import type { IntelligenceConfig } from '../shared/intelligence'
+import { validateIntelligence } from './intelligence'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -5,9 +7,11 @@ import { randomUUID } from 'node:crypto'
 import { LocalInferenceTransport } from './inference-adapter'
 import { requireInferenceEndpoint, resolveInferenceAdapter, type InferenceProviderRequest } from './inference-endpoint-policy'
 import { isSameMachineService } from './local-service-policy'
+import { readKeepIndexEnvironment } from './environment'
 
 export type ConnectionModel = { id: string; aliases: string[]; tags: string[]; isReasoning: boolean }
 export type AiConnectionConfig = {
+  intelligence?: IntelligenceConfig
   id: string; name: string; url: string; provider: InferenceProviderRequest
   apiKey?: string; defaultModel?: string; fallbackModel?: string; embeddingModel?: string
 }
@@ -25,7 +29,7 @@ function validateConfig(input: AiConnectionConfig): AiConnectionConfig {
     if (value != null && (typeof value !== 'string' || value.length > limit || /[\r\n\0]/.test(value))) throw new Error('Invalid connection field.')
     return value?.trim() || undefined
   }
-  return { id: input.id, name: input.name.trim(), url, provider: input.provider,
+  return { intelligence: validateIntelligence(input.intelligence), id: input.id, name: input.name.trim(), url, provider: input.provider,
     apiKey: bounded(input.apiKey, 8192), defaultModel: bounded(input.defaultModel, 240),
     fallbackModel: bounded(input.fallbackModel, 240), embeddingModel: bounded(input.embeddingModel, 240) }
 }
@@ -33,8 +37,25 @@ function validateConfig(input: AiConnectionConfig): AiConnectionConfig {
 export function describeAiConnection(connection: AiConnection) {
   return { id: connection.id, name: connection.name, url: connection.url, provider: connection.provider,
     scope: isSameMachineService(new URL(connection.url).hostname, 'inference') ? 'local' as const : 'remote' as const,
-    hasApiKey: Boolean(connection.apiKey), defaultModel: connection.defaultModel ?? '',
-    embeddingModel: connection.embeddingModel ?? '', modelCount: connection.models.length }
+    intelligence: connection.intelligence, hasApiKey: Boolean(connection.apiKey), defaultModel: connection.defaultModel ?? '',
+    embeddingModel: resolveEmbeddingRoute(connection)?.model ?? '', modelCount: connection.models.length }
+}
+
+export type EmbeddingRoute = { model: string; url: string; apiKey?: string; separate: boolean }
+
+/** A connection's own embedding model always runs on that connection. The
+ * environment model applies to other connections only through an explicit,
+ * separate KEEPINDEX_EMBEDDING_URL, so a model name never reaches an endpoint
+ * that was not configured for it. */
+export function resolveEmbeddingRoute(
+  connection: Pick<AiConnectionConfig, 'url' | 'apiKey' | 'embeddingModel'>,
+  read: typeof readKeepIndexEnvironment = readKeepIndexEnvironment,
+): EmbeddingRoute | undefined {
+  if (connection.embeddingModel) return { model: connection.embeddingModel, url: connection.url, apiKey: connection.apiKey, separate: false }
+  const model = read('EMBEDDING_MODEL')
+  const url = read('EMBEDDING_URL')
+  if (!model || !url) return undefined
+  return { model, url: requireInferenceEndpoint(url).replace(/\/v1$/, ''), separate: true }
 }
 
 export class AiConnections {

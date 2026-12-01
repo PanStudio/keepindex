@@ -1,12 +1,12 @@
-# ZBook grounded search validation — 2026-09-11
+# Grounded search validation — 2026-09-11
 
-The reported failure was `latest on clio-coder release and features`. The original answer invented an ecosystem architecture, cited no sources, and was rejected by the backend. The browser ignored the rejection and displayed a completed answer with generated takeaways and follow-ups.
+The reported failure was a same-name project release query (`latest on lyra-coder release and features`). The original answer invented an ecosystem architecture, cited no sources, and was rejected by the backend. The browser ignored the rejection and displayed a completed answer with generated takeaways and follow-ups.
 
 ## Live environment
 
-KeepIndex and SearXNG run in local Docker containers on ZBook. AI requests in this validation used the existing Lemonade service, including its already-installed Gemma models. No inference request was sent to Blade. Blade and other explicit endpoints remain available in AI connections.
+KeepIndex and SearXNG run in local Docker containers on a Windows/WSL2 workstation. AI requests in this validation used the existing Lemonade service, including its already-installed Gemma models. No inference request was sent to a remote gateway. Remote OpenAI-compatible gateways (for example LiteLLM) and other explicit endpoints remain available in AI connections.
 
-The exact query was checked against the GitHub API release record for `iowarp/clio-coder` and the current local `README.md` and `CHANGELOG.md`. The verified release was **v0.4.7**, published **2026-09-11T01:25:03Z**. The local changelog labels the release **2026-09-10**; that is a distinct document date.
+The exact query was checked against the live GitHub API release record for the same-name project (`lyra-coder`) and the current local `README.md` and `CHANGELOG.md`. The verified release was **v0.4.7**, published **2026-09-11T01:25:03Z**. The local changelog labels the release **2026-09-10**; that is a distinct document date.
 
 ## Measured requests
 
@@ -14,10 +14,10 @@ These are observed end-to-end request durations, not latency guarantees. Model a
 
 | Query / target | End to end | Citation coverage | Web / local sources | Result |
 | --- | ---: | ---: | ---: | --- |
-| Clio, all sources | 5.79 s | 100% | 1 / 2 | Supported synthesis |
-| Clio, all sources repeat | 5.81 s | 100% | 1 / 2 | Supported synthesis |
-| Clio, local checkout only | 3.64 s | 100% | 0 / 2 | Supported synthesis |
-| Clio, web only | 15.49 s | 100% | 1 / 0 | Supported synthesis |
+| Lyra, all sources | 5.79 s | 100% | 1 / 2 | Supported synthesis |
+| Lyra, all sources repeat | 5.81 s | 100% | 1 / 2 | Supported synthesis |
+| Lyra, local checkout only | 3.64 s | 100% | 0 / 2 | Supported synthesis |
+| Lyra, web only | 15.49 s | 100% | 1 / 0 | Supported synthesis |
 | Ollama, web only | 6.87 s | 100% | 1 / 0 | Supported synthesis |
 | Nonexistent project | 13.17 s | 0% | 0 / 0 | No evidence; no AI generation |
 
@@ -25,7 +25,7 @@ The installed `Gemma-4-E4B-it-GGUF` model produced the accepted release answers 
 
 ## Accepted exact-query answer
 
-Clio Coder version 0.4.7 was published on 2026-09-11T01:25:03Z [1]. This release includes:
+Lyra Coder version 0.4.7 was published on 2026-09-11T01:25:03Z [1]. This release includes:
 *   A unified Library for reusable workflows, operator extensions, safer keyboard and draft handling, and a compact welcome header [1, L2].
 *   Optional operator extension runtimes with declared namespaced slash commands [1].
 *   Bounded session/turn observations and an additive footer status [1].
@@ -39,7 +39,7 @@ A Playwright Chromium session submitted the real query through the deployed UI a
 
 ## Additional identity check
 
-A web-only lookup for Marina Stavrakantonaki returned differing same-name professional profiles. The tightened identity filter removed a different-surname artist page that had been admitted through search-engine “Missing:” text. The final model response did not meet citation requirements and was withheld; this is recorded as a safe refusal, not a successful biography synthesis. Resolving identity across such profiles remains a limit.
+A web-only lookup for Elena Varkaraki returned differing same-name professional profiles. The tightened identity filter removed a different-surname artist page that had been admitted through search-engine “Missing:” text. The final model response did not meet citation requirements and was withheld; this is recorded as a safe refusal, not a successful biography synthesis. Resolving identity across such profiles remains a limit.
 
 ## Limits
 

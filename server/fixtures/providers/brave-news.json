@@ -1,0 +1,20 @@
+{
+  "query": {
+    "original": "keepindex release news"
+  },
+  "results": [
+    {
+      "title": "KeepIndex v1.2 Released with Modular Search Providers",
+      "url": "https://news.example.com/keepindex-v1-2",
+      "description": "KeepIndex introduces new modular provider adapters and search controls.",
+      "page_age": "2024-06-01T09:30:00Z",
+      "age": "June 1, 2024"
+    },
+    {
+      "title": "Local First AI Breakthroughs",
+      "url": "https://news.example.com/local-first-ai",
+      "description": "Private and local AI tools gain popularity across developers.",
+      "age": "5 hours ago"
+    }
+  ]
+}

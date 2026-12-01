@@ -242,6 +242,7 @@ describe('durable query-record routes', () => {
         engines: ['brave', 'google'],
       }],
       local: [],
+      saved: [],
     })
 
     const recordResponse = await app.request(`/api/queries/${encodeURIComponent(requestId)}`)
@@ -256,7 +257,7 @@ describe('durable query-record routes', () => {
     expect(record.requestedModel).toBe(DEFAULT_MODEL)
     expect(record.actualModel).toBe(servedModel)
     expect(record.answerText).toBe(expectedAnswer)
-    expect(record.sourcePack).toEqual(sourceEvent?.data)
+    expect(record.sourcePack).toEqual({ web: sourceEvent?.data?.web, local: sourceEvent?.data?.local })
     expect(record.citationIds).toEqual(['1'])
     expect(record.grounding).toEqual(qualityEvent?.data)
     expect(record.grounding.status).toBe('strong')

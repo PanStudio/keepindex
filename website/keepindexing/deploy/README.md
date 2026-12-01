@@ -1,58 +1,52 @@
-# Static product website on Blade
+# Static product website on GitHub Pages
 
-This deploys **keepindex.ing**, the public KeepIndex product site. The personal application is installed on ZBook, with its sources, index, SearXNG, and local AI on that computer. Do not deploy the repository-root application Compose stack to Blade.
+This deploys **keepindex.ing**, the public KeepIndex product website, from `PanStudio/keepindex` to GitHub Pages. The personal KeepIndex application runs locally on the user's own computer; this site contains only static product documentation and sample UI data.
 
-## Build and deploy
+## Build and deploy workflow
 
-From the repository root:
+`.github/workflows/pages.yml` builds and publishes `website/keepindexing/dist/` using GitHub Actions (`actions/upload-pages-artifact` and `actions/deploy-pages`):
 
-```bash
-./website/keepindexing/deploy/deploy-blade.sh
-```
+- **Triggers**: pushes to `main` touching `website/**` or `.github/workflows/pages.yml`, plus manual `workflow_dispatch`.
+- **Build**: Node 22, `npm ci`, `npm run check`, and `npm run build` in `website/keepindexing`.
+- **Custom domain**: `website/keepindexing/public/CNAME` sets `keepindex.ing`, and `astro.config.mjs` sets `site: "https://keepindex.ing"` with no base path.
+- **Analytics**: optional Google Analytics 4 with Consent Mode v2 (mirroring `pancode.dev`). Set the repository Actions variable `GA4_MEASUREMENT_ID` (`G-...`) to pass `PUBLIC_GA4_MEASUREMENT_ID` during build. When unset, no analytics script, consent banner, or Google CSP origins are emitted.
 
-The script checks and builds Astro locally, stages static assets at `blade:~/webhosting/keepindex-site`, builds an nginx image, and waits for the site container to become healthy. The previous container serves its existing image during staging. Container replacement can briefly interrupt requests; this is not a zero-downtime deployment.
+## DNS records for keepindex.ing
 
-The container is read-only apart from ephemeral nginx runtime directories. It joins the existing external `web` network. Traefik routes `keepindex.ing` and `www.keepindex.ing` to nginx port 80. The diagnostic host port is loopback-only `127.0.0.1:8085`. There is no private data volume or inference configuration in this stack. Unknown paths return an actual 404, and www redirects to the apex over HTTPS.
+Configure these records at your DNS provider for the `keepindex.ing` zone (remove any legacy tunnel or proxy CNAMEs on `@` and `www`; if using Cloudflare DNS, keep Proxy set to **DNS only / grey cloud** so GitHub Pages can provision and renew TLS):
 
-## Cloudflare Tunnel and DNS
+| Type | Name / Host | Value / Target | Purpose |
+| --- | --- | --- | --- |
+| `A` | `@` | `185.199.108.153` | GitHub Pages IPv4 apex |
+| `A` | `@` | `185.199.109.153` | GitHub Pages IPv4 apex |
+| `A` | `@` | `185.199.110.153` | GitHub Pages IPv4 apex |
+| `A` | `@` | `185.199.111.153` | GitHub Pages IPv4 apex |
+| `AAAA` | `@` | `2606:50c0:8000::153` | GitHub Pages IPv6 apex |
+| `AAAA` | `@` | `2606:50c0:8001::153` | GitHub Pages IPv6 apex |
+| `AAAA` | `@` | `2606:50c0:8002::153` | GitHub Pages IPv6 apex |
+| `AAAA` | `@` | `2606:50c0:8003::153` | GitHub Pages IPv6 apex |
+| `CNAME` | `www` | `panstudio.github.io` | GitHub Pages redirect `www` to apex |
+| `TXT` | `_github-pages-challenge-PanStudio` | `<token from PanStudio org settings>` | GitHub organization domain verification |
 
-The existing `blade-tunnel` ID is **246390fe-64ff-4cee-89db-4754247c03c6**. It is a routing identifier, not a credential. The tunnel's credential file stays on Blade.
+`.ing` is HSTS-preloaded in browsers, so HTTPS must be enabled in GitHub Pages before announcing the domain.
 
-Before the final catch-all ingress rule in `/etc/cloudflared/config.yml`, add:
+## GitHub repository and organization settings
 
-```yaml
-  - hostname: keepindex.ing
-    service: http://localhost:80
-  - hostname: www.keepindex.ing
-    service: http://localhost:80
-```
-
-Preserve all existing workbench routes. Validate with `sudo cloudflared tunnel ingress validate`, then restart only `cloudflared`. Add the site to `/usr/local/sbin/blade-webhosting-up` with `compose_up "$WEBHOST_ROOT/keepindex-site"`. The old KeepIndex application entry must remain removed.
-
-In Cloudflare, select the **keepindex.ing** zone → **DNS → Records**:
-
-| Type | Name | Target | Proxy | TTL |
-| --- | --- | --- | --- | --- |
-| CNAME | `@` | `246390fe-64ff-4cee-89db-4754247c03c6.cfargotunnel.com` | Proxied (orange cloud) | Auto |
-| CNAME | `www` | `246390fe-64ff-4cee-89db-4754247c03c6.cfargotunnel.com` | Proxied (orange cloud) | Auto |
-
-Replace conflicting records for those exact names if present. Cloudflare flattens the apex CNAME automatically. Do not enter Blade's LAN or Tailscale IP: Cloudflare reaches it through the existing outbound tunnel. The zone already delegates to `magali.ns.cloudflare.com` and `owen.ns.cloudflare.com`; no registrar nameserver change is needed while that delegation remains correct.
-
-This is a public product site, so no Cloudflare Access login should cover these hostnames. Check that Edge Certificates shows an active certificate for the domain. `.ing` is HTTPS-only in modern browsers. Keep Rocket Loader and automatic script injection off; the site has a restrictive self-only script policy.
+1. **Verify the domain on the PanStudio organization** (recommended to prevent subdomain takeover): open **PanStudio → Settings → Pages → Verified domains**, add `keepindex.ing`, publish the `_github-pages-challenge-PanStudio` TXT record above, and click **Verify**.
+2. **Enable GitHub Actions as the Pages source**: in `PanStudio/keepindex`, open **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+3. **Attach the custom domain**: under **Custom domain**, enter `keepindex.ing` and click **Save**. Wait for the DNS check to succeed.
+4. **Enforce HTTPS**: once GitHub issues the TLS certificate, check **Enforce HTTPS**.
+5. **Configure GA4 (optional)**: in **Settings → Secrets and variables → Actions → Variables**, add `GA4_MEASUREMENT_ID` with the `G-...` measurement ID, then rerun the **Deploy website to GitHub Pages** workflow.
 
 ## Verification and rollback
 
 ```bash
-ssh blade 'cd ~/webhosting/keepindex-site && docker compose ps'
-ssh blade 'curl -fsSI -H "Host: keepindex.ing" http://127.0.0.1/'
 curl -fsSI https://keepindex.ing/
-curl -sSI https://www.keepindex.ing/docs/
+curl -sSI https://www.keepindex.ing/docs/ | grep -iE '^(http|location):'
+curl -fsSI https://keepindex.ing/privacy/
+curl -sSI https://keepindex.ing/nonexistent-path-test | head -n 1
 ```
 
-The apex should return 200 with TLS; www should redirect to the same path on the apex. Check `/docs/`, `/privacy/`, and a nonexistent path (404). A local nginx success does not prove public DNS or certificates are ready.
+The apex should answer HTTP 200 over HTTPS, `www` should redirect to `https://keepindex.ing`, and unknown paths should return HTTP 404 via `404.html`.
 
-To roll back, check out the desired website revision in a separate worktree and redeploy its build. To retire only the site, run `docker compose down` in `~/webhosting/keepindex-site` and remove its boot entry and exact tunnel routes. Preserve unrelated Blade services and routes.
-
-## Retired application
-
-The application containers and their automatic startup entry were removed on 2026-09-11. Original named volumes and backups were retained. Active application gateway credentials and overrides were moved to protected retirement backups. A narrow firewall allowance added for the previous application's Blade AI gateway access was removed. Retained volumes are an archive, not an active search deployment.
+To roll back, revert the website commit on `main` (or dispatch `.github/workflows/pages.yml` from a known-good commit).

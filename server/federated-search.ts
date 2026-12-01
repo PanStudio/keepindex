@@ -1,7 +1,7 @@
 import { canonicalizeUrl, hostOf } from './retrieval'
 
-export type SearchTarget = 'all' | 'web' | 'files' | 'vault' | 'documents' | 'history'
-export type SearchResultKind = 'web' | 'history' | 'note' | 'document' | 'code' | 'file'
+export type SearchTarget = 'all' | 'web' | 'files' | 'vault' | 'documents' | 'history' | 'saved'
+export type SearchResultKind = 'web' | 'history' | 'note' | 'document' | 'code' | 'file' | 'saved'
 
 export type FederatedSearchResult = {
   id: string
@@ -33,23 +33,29 @@ export type FederatedSearchResult = {
   profile?: string
   visitCount?: number
   lastVisitedAt?: number
+  /** Saved items that retain this result; a saved copy is never independent corroboration. */
+  savedIn?: string[]
+  savedType?: 'saved-excerpt' | 'saved-note' | 'saved-answer'
+  savedItemTitle?: string
+  savedAt?: number
 }
 
 export type FederatedStreams = {
   web: FederatedSearchResult[]
   local: FederatedSearchResult[]
   history: FederatedSearchResult[]
+  saved?: FederatedSearchResult[]
 }
 
 export type FederatedSearchResponse = {
   results: FederatedSearchResult[]
-  counts: { web: number; local: number; history: number; total: number }
-  available: { web: number; local: number; history: number }
+  counts: { web: number; local: number; history: number; saved: number; total: number }
+  available: { web: number; local: number; history: number; saved: number }
 }
 
 export function normalizeSearchTarget(value: unknown): SearchTarget {
   return value === 'web' || value === 'files' || value === 'vault' ||
-    value === 'documents' || value === 'history'
+    value === 'documents' || value === 'history' || value === 'saved'
     ? value
     : 'all'
 }
@@ -66,12 +72,37 @@ export function targetIncludesLocal(target: SearchTarget): boolean {
   return target === 'all' || target === 'files' || target === 'vault' || target === 'documents'
 }
 
+export type LibraryScope = 'include' | 'exclude'
+
+export function normalizeLibraryScope(value: unknown): LibraryScope {
+  return value === 'exclude' ? 'exclude' : 'include'
+}
+
+/**
+ * Saved knowledge joins an All search unless the user excludes it, and is the
+ * only source for the Collections target. A single-source scope such as Web or
+ * Vault keeps its meaning and never pulls in saved items.
+ */
+export function targetIncludesSaved(target: SearchTarget, scope: LibraryScope = 'include'): boolean {
+  return target === 'saved' || (target === 'all' && scope === 'include')
+}
+
 function identity(result: FederatedSearchResult): string {
   if (result.kind === 'web' || result.kind === 'history') return `url:${canonicalizeUrl(result.url)}`
+  // A saved copy of a web page or local passage merges with the live result
+  // instead of appearing as a second, seemingly independent source.
+  if (result.kind === 'saved') {
+    if (result.url) return `url:${canonicalizeUrl(result.url)}`
+    if (result.filePath) return `file:${result.filePath}:${result.startLine ?? 0}:${result.endLine ?? 0}`
+    return result.id
+  }
   return `file:${result.filePath ?? result.url}:${result.startLine ?? 0}:${result.endLine ?? 0}`
 }
 
 function displayWinner(left: FederatedSearchResult, right: FederatedSearchResult): FederatedSearchResult {
+  // Live evidence displays; the saved copy contributes its provenance.
+  if (left.kind === 'saved' && right.kind !== 'saved') return right
+  if (right.kind === 'saved' && left.kind !== 'saved') return left
   // A live web result usually has a useful snippet; history contributes private
   // recency and frequency metadata to the same URL instead of becoming a card duplicate.
   if (left.kind === 'web' && right.kind === 'history') return left
@@ -129,6 +160,7 @@ export function fuseFederatedSearch(
     webWeight?: number
     localWeight?: number
     historyWeight?: number
+    savedWeight?: number
     minRelevanceScore?: number
   } = {}
 ): FederatedSearchResponse {
@@ -142,6 +174,7 @@ export function fuseFederatedSearch(
     // allowing a weak private match to outrank an exact first-party web hit.
     local: Math.max(0, options.localWeight ?? 0.92),
     history: Math.max(0, options.historyWeight ?? 0.82),
+    saved: Math.max(0, options.savedWeight ?? 0.88),
   }
   const fused = new Map<string, {
     result: FederatedSearchResult
@@ -154,10 +187,11 @@ export function fuseFederatedSearch(
     web: admitByRelevance(streams.web, minRelevanceScore),
     local: admitByRelevance(streams.local, minRelevanceScore),
     history: admitByRelevance(streams.history, minRelevanceScore),
+    saved: streams.saved ?? [],
   }
   // The floor may never blank a page that had evidence. When every provider
   // scored its whole set low, the thin set is still the best answer available.
-  const admittedStreams = admitted.web.length + admitted.local.length + admitted.history.length > 0
+  const admittedStreams = admitted.web.length + admitted.local.length + admitted.history.length + (admitted.saved?.length ?? 0) > 0
     ? admitted
     : streams
 
@@ -178,8 +212,15 @@ export function fuseFederatedSearch(
       }
       const winner = displayWinner(existing.result, candidate)
       const history = candidate.kind === 'history' ? candidate : existing.result.kind === 'history' ? existing.result : null
+      const saved = candidate.kind === 'saved' ? candidate : existing.result.kind === 'saved' ? existing.result : null
       existing.result = {
         ...winner,
+        ...(saved ? {
+          savedIn: Array.from(new Set([...(existing.result.savedIn ?? []), ...(candidate.savedIn ?? [])])),
+          savedType: saved.savedType,
+          savedItemTitle: saved.savedItemTitle,
+          savedAt: saved.savedAt,
+        } : {}),
         ...(history ? {
           browser: history.browser,
           profile: history.profile,
@@ -225,7 +266,7 @@ export function fuseFederatedSearch(
         heldBack.push(result)
         continue
       }
-      const webLike = result.kind === 'web' || result.kind === 'history'
+      const webLike = result.kind === 'web' || result.kind === 'history' || (result.kind === 'saved' && !result.filePath)
       const diversityKey = webLike ? hostOf(result.url) : result.filePath ?? result.url
       const counter = webLike ? perHost : perFile
       const used = counter.get(diversityKey) ?? 0
@@ -248,14 +289,16 @@ export function fuseFederatedSearch(
     // sources are double counting and must read counts.web alone.
     counts: {
       web: selected.filter((result) => result.kind === 'web').length,
-      local: selected.filter((result) => result.kind !== 'web' && result.kind !== 'history').length,
+      local: selected.filter((result) => result.kind !== 'web' && result.kind !== 'history' && result.kind !== 'saved').length,
       history: selected.filter((result) => result.kind === 'history' || result.sourceTypes.includes('history')).length,
+      saved: selected.filter((result) => result.kind === 'saved' || result.sourceTypes.includes('saved')).length,
       total: selected.length,
     },
     available: {
       web: streams.web.length,
       local: streams.local.length,
       history: streams.history.length,
+      saved: streams.saved?.length ?? 0,
     },
   }
 }

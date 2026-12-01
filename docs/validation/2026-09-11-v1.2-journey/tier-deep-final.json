@@ -1,0 +1,31 @@
+[
+  {
+    "requestId": "tier-validation-deep-1789172712141",
+    "query": "Compare the port and startup settings in my Orchard Gateway config doc with its meeting decisions. Explain what is established and what remains uncertain.",
+    "requestedModel": "Qwen3.8-27B-GGUF",
+    "actualModel": "Qwen3.8-27B-GGUF",
+    "answerText": "",
+    "outcome": "interrupted",
+    "grounding": null,
+    "timings": {
+      "generationMs": 318612,
+      "timeToFirstTokenMs": 289,
+      "tokensPerSecond": 9.13,
+      "endToEndMs": 318778
+    },
+    "error": "model exhausted its response budget while reasoning and produced no answer",
+    "events": [
+      {
+        "type": "intelligence",
+        "data": {
+          "tier": "deep",
+          "model": "Qwen3.8-27B-GGUF",
+          "thinking": true,
+          "reason": "Research and complex synthesis"
+        },
+        "requestId": "tier-validation-deep-1789172712141"
+      }
+    ],
+    "elapsed": 318.8
+  }
+]

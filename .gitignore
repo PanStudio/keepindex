@@ -1,5 +1,4 @@
 .planning/
-.clio-coder/
 
 # Dependencies
 node_modules/
@@ -9,8 +8,9 @@ dist/
 playwright-report/
 test-results/
 
-# Persistent local database runtime files
+# Persistent local database runtime files and pre-migration backups
 server/*.sqlite*
+server/backups/
 
 # Bun
 bun.lockb
@@ -34,3 +34,4 @@ compose.override.yml
 
 # AI connection credentials stay on this installation.
 **/ai-connections.json*
+**/search-providers.json*

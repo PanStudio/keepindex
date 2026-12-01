@@ -38,6 +38,32 @@ describe('KeepIndex state backups', () => {
     })
   })
 
+  it('accepts server state with keepindex-library export payload', () => {
+    const backup = parseStateBackup(JSON.stringify({
+      schema: 'keepindex-state-backup',
+      version: 1,
+      exportedAt: '2026-08-29T12:34:56.000Z',
+      clientStorage: {},
+      server: {
+        collections: {
+          schema: 'keepindex-library',
+          version: 1,
+          items: [],
+          collections: [],
+        },
+        history: [],
+        session: null,
+        knowledgeResources: [],
+      },
+    }))
+    expect(backup.server.collections).toEqual({
+      schema: 'keepindex-library',
+      version: 1,
+      items: [],
+      collections: [],
+    })
+  })
+
   it('ignores storage fields outside the KeepIndex contract', () => {
     const backup = parseStateBackup(backupText('keepindex-state-backup', {
       [KEEPINDEX_STORAGE_KEYS.settings]: JSON.stringify({ state: { showThinking: true } }),

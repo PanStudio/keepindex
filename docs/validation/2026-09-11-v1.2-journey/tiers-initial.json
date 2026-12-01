@@ -1,0 +1,68 @@
+[
+  {
+    "requestId": "tier-validation-quick-1789172039176",
+    "query": "According to my Orchard Gateway config doc, which port does it listen on?",
+    "requestedModel": "Gemma-4-E2B-QAT",
+    "actualModel": "Gemma-4-E2B-QAT",
+    "answerText": "Unknown",
+    "outcome": "no_evidence",
+    "grounding": {
+      "status": "weak",
+      "score": 0,
+      "citationCoveragePct": 0,
+      "citedSourceCount": 0,
+      "sourceCount": 10,
+      "invalidCitations": [],
+      "note": "Several long claims have no nearby citation; verify against the source rail."
+    },
+    "timings": {
+      "generationMs": 1466,
+      "timeToFirstTokenMs": 1456,
+      "tokensPerSecond": 96.58,
+      "endToEndMs": 11339
+    },
+    "error": "Answer cited no retrievable source",
+    "events": [
+      {
+        "type": "intelligence",
+        "data": {
+          "tier": "quick",
+          "model": "Gemma-4-E2B-QAT",
+          "thinking": false,
+          "reason": "Quick focused question"
+        },
+        "requestId": "tier-validation-quick-1789172039176"
+      }
+    ],
+    "elapsed": 11.4
+  },
+  {
+    "requestId": "tier-validation-deep-1789172050554",
+    "query": "Compare the port and startup settings in my Orchard Gateway config doc with its meeting decisions. Explain what is established and what remains uncertain.",
+    "requestedModel": "Qwen3.8-27B-GGUF",
+    "actualModel": "Qwen3.8-27B-GGUF",
+    "answerText": "",
+    "outcome": "failed",
+    "grounding": null,
+    "timings": {
+      "generationMs": null,
+      "timeToFirstTokenMs": null,
+      "tokensPerSecond": null,
+      "endToEndMs": 179048
+    },
+    "error": "The operation was aborted.",
+    "events": [
+      {
+        "type": "intelligence",
+        "data": {
+          "tier": "deep",
+          "model": "Qwen3.8-27B-GGUF",
+          "thinking": true,
+          "reason": "Research and complex synthesis"
+        },
+        "requestId": "tier-validation-deep-1789172050554"
+      }
+    ],
+    "elapsed": 179.1
+  }
+]

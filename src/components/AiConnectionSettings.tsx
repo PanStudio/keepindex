@@ -75,7 +75,7 @@ export function AiConnectionSettings({ onChange }: { onChange: () => void }) {
         setApiKey(''); setEditing(null)
         if (id === catalog.activeId) { useSettingsStore.setState({ selectedModel: '', availableModels: [] }); await useSettingsStore.getState().fetchModels(); onChange() }
       }) }}>
-        <label className="block text-xs">Name<Input required value={name} onChange={e => setName(e.target.value)} placeholder="Blade AI Gateway" className="mt-1" /></label>
+        <label className="block text-xs">Name<Input required value={name} onChange={e => setName(e.target.value)} placeholder="LiteLLM gateway" className="mt-1" /></label>
         <label className="block text-xs">Endpoint URL<Input required type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="http://host.docker.internal:13305/api" className="mt-1 font-mono text-xs" /></label>
         <label className="block text-xs">Protocol<select value={provider} onChange={e => setProvider(e.target.value as Connection['provider'])} className="mt-1 w-full rounded-lg border border-border bg-muted/50 p-2"><option value="openai-compatible">OpenAI-compatible (Lemonade, LM Studio, gateways)</option><option value="ollama">Native Ollama</option><option value="auto">Auto-detect</option></select></label>
         <label className="block text-xs">API key (optional)<Input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder={editing !== 'new' ? 'Leave blank to keep the key at the same URL' : 'Stored only in this installation'} className="mt-1" /></label>
