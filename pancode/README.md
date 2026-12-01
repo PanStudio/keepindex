@@ -1,0 +1,54 @@
+# KeepIndex Agent Plugin
+
+Read-only access to your own KeepIndex from an agent. KeepIndex retrieves from
+the folders, Obsidian vaults, documents and saved Collections you indexed on
+this computer; the agent reads each hit and cites it. Browser history and the
+public web are searched only when a tool call asks for them.
+
+Contents: `plugin.json` (Agent Plugins 1.0.0), `mcp.json` and `.mcp.json`
+declaring the bundled `server.mjs` MCP server, and one Agent Skill,
+`keepindex-grounded-search`.
+
+## Tools
+
+| Tool | Does |
+| --- | --- |
+| `keepindex_search` | Ranked hits from files, vault, documents and saved items; `history` and `web` only when listed in `sources` |
+| `keepindex_read` | The lines behind a local hit, a saved passage, or a web hit's URL |
+| `keepindex_recall` | Matches in saved Collections |
+| `keepindex_status` | Health, reasons when degraded, indexed resources |
+
+All four are read-only. Hits carry session-scoped opaque ids, never local file
+paths. The server only talks to KeepIndex on loopback (`KEEPINDEX_URL`,
+default `http://127.0.0.1:5173`) and refuses any other address.
+
+## Requirements
+
+KeepIndex running on the same computer (see the
+[KeepIndex README](https://github.com/PanStudio/keepindex#readme)) and Node 20
+or newer.
+
+## Use it
+
+PanCode: install the plugin, then trust its server with loopback access to
+KeepIndex:
+
+```sh
+pancode mcp trust keepindex --allow 127.0.0.1:5173
+```
+
+Claude Code reads `.mcp.json` from the plugin root. Codex:
+
+```sh
+codex mcp add keepindex -- node /path/to/keepindex/pancode/server.mjs
+```
+
+## Develop
+
+`server.mjs` is generated from `cli/mcp-server.ts` and `cli/mcp-entry.ts`:
+
+```sh
+bun run plugin:build
+```
+
+A test fails when those sources change without a rebuild.
