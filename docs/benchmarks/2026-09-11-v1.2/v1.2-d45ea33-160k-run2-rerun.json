@@ -1,13 +1,13 @@
 {
   "label": "v1.2-final",
-  "appDir": "/home/akougkas/projects/keepindex",
+  "appDir": "/home/user/projects/keepindex",
   "commit": "d45ea33",
   "corpus": {
     "files": 8000,
     "bytes": 178293358,
     "targetChunks": 160000,
     "chunksPerFile": 20,
-    "path": "/home/akougkas/.cache/keepindex-bench/corpus-160000"
+    "path": "/home/user/.cache/keepindex-bench/corpus-160000"
   },
   "machine": {
     "cpus": 24,
