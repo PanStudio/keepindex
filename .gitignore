@@ -9,8 +9,9 @@ dist/
 playwright-report/
 test-results/
 
-# Persistent local database runtime files
+# Persistent local database runtime files and pre-migration backups
 server/*.sqlite*
+server/backups/
 
 # Bun
 bun.lockb
