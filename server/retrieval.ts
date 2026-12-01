@@ -1521,3 +1521,19 @@ export function toPublicSource(result: RankedResult): {
     ...(typeof result.lastVisitedAt === 'number' ? { lastVisitedAt: result.lastVisitedAt } : {}),
   }
 }
+
+/** Below this many fused web sources, a research report lacks breadth. */
+export const MIN_RESEARCH_WEB_SOURCES = 5
+
+/**
+ * One bounded, deterministic broadening pass for a research question whose
+ * web pack came back thin, usually because general engines were rate-limited.
+ * It reuses only the user's own terms and asks the science and IT categories,
+ * which are served by different engines than general search.
+ */
+export function alternateWebDiscovery(query: string): Array<{ query: string; focus: 'academic' | 'code' }> {
+  const terms = tokenizeQuery(query).slice(0, 8)
+  if (terms.length < 2) return []
+  const concise = terms.join(' ')
+  return [{ query: concise, focus: 'academic' }, { query: concise, focus: 'code' }]
+}

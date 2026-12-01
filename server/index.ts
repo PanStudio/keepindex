@@ -113,6 +113,8 @@ import {
   projectReleaseSubject,
   matchesProjectSubject,
   deriveDiscoveryQueries,
+  alternateWebDiscovery,
+  MIN_RESEARCH_WEB_SOURCES,
   deriveLocalRetrievalQueries,
   derivePrimaryRetrievalQuery,
   deriveResearchSeedQueries,
@@ -7146,6 +7148,28 @@ Return STRICT JSON only:
         })
       )
       if (requestSignal.aborted) return
+
+      // Step 4b: a thin web pack, usually from rate-limited general engines,
+      // gets one broadening pass on other search categories. Only the user's
+      // own question is sent, never terms derived from private evidence.
+      computePack(Date.now())
+      if (allowWeb && focus === 'all' && packWeb.length < MIN_RESEARCH_WEB_SOURCES) {
+        const alternates = alternateWebDiscovery(retrievalQuery)
+        await Promise.all(alternates.map(async (alternate, alternateIndex) => {
+          const index = researchQuestions.length + gaps.length + alternateIndex
+          if (!(await writeEvent('searching', { question: alternate.query, index, broadening: true }))) return
+          const rawWebResults = await fetchSearchResults(alternate.query, alternate.focus, 10, requestSignal)
+          observeRetrievalAttempt(retrievalAggregate, rawWebResults, [], 0)
+          if (requestSignal.aborted) return
+          if (!Array.isArray(rawWebResults)) {
+            searchFailures += 1
+            return
+          }
+          pushUniqueWeb(rawWebResults)
+          await writeEvent('search_results', { question: alternate.query, index, results: rawWebResults.map(toSearchApiResult), localResults: [] })
+        }))
+        if (requestSignal.aborted) return
+      }
 
       // Step 5: Synthesize, including a grounded fallback when either upstream
       // service is down. The pack is computed once here, after gap-fill, so the

@@ -21,6 +21,7 @@ import {
   selectDiversePack,
   selectFusedEvidence,
   tokenizeQuery,
+  alternateWebDiscovery,
   toPublicSource,
   type RankedSearchResult,
 } from './retrieval'
@@ -1072,4 +1073,14 @@ describe('named project release retrieval', () => {
 
 it('does not turn a later HTTP header question into the private project release subject', () => {
   expect(projectReleaseSubject('What port does my Cedar Gateway listen on and what changed in its latest release? Separately, under RFC 6585 is Retry-After required with 429?')).toBeNull()
+})
+
+describe('research broadening', () => {
+  it('keeps only the user terms and targets two non-general categories', () => {
+    expect(alternateWebDiscovery('Compare late chunking and semantic chunking for my vault')).toEqual([
+      { query: 'compare late chunking semantic chunking my vault', focus: 'academic' },
+      { query: 'compare late chunking semantic chunking my vault', focus: 'code' },
+    ])
+    expect(alternateWebDiscovery('why')).toEqual([])
+  })
 })
