@@ -36,7 +36,7 @@ Follow this walkthrough to configure KeepIndex, index a note, generate an answer
 
 1. **Start the stack**: clone the repository, copy `.env.example` to `.env`, and start the containers:
    ```bash
-   git clone https://github.com/akougkas/keepindex.git
+   git clone https://github.com/PanStudio/keepindex.git
    cd keepindex
    cp .env.example .env
    docker compose up -d --build
@@ -52,7 +52,7 @@ Follow this walkthrough to configure KeepIndex, index a note, generate an answer
 Install Docker Desktop or Docker Engine with Compose. For AI answers, connect a local model runtime or explicitly select a remote AI endpoint; Docker does not automatically download a model. See [local inference](docs/LOCAL-INFERENCE.md) for local runtimes and remote gateways.
 
 ```bash
-git clone https://github.com/akougkas/keepindex.git
+git clone https://github.com/PanStudio/keepindex.git
 cd keepindex
 cp .env.example .env
 # Set LLM_URL to your preferred AI endpoint; choose a model that fits your RAM.
@@ -230,4 +230,6 @@ Settings contains local state export, restore, and reset controls. Exports can c
 * [Portability and Boundary Brief](docs/PORTABILITY-BRIEF.md): single-computer architecture and deployment invariants.
 * [Roadmap](docs/ROADMAP.md): delivered hardening items and future engineering milestones.
 
-Licensed under Apache-2.0. See [LICENSE](LICENSE).
+Copyright 2026 PanStudio. Licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Part of Anthony Kougkas's agentic engineering work: [akougkas.io/work/agentic-engineering](https://akougkas.io/work/agentic-engineering/)
