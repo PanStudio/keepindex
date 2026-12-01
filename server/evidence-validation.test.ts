@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { liveReleaseMismatch, unsupportedEvidenceLiterals } from './evidence-validation'
+import { claimLines, liveReleaseMismatch, unsupportedEvidenceLiterals } from './evidence-validation'
 
 describe('citation support beyond identifier coverage', () => {
   it('rejects invented versions and code even when the citation ID resolves', () => {
@@ -54,5 +54,22 @@ describe('question cutoff premises', () => {
 
   it('still rejects an Unknown: line that introduces a different date', () => {
     expect(unsupportedEvidenceLiterals(['Unknown: the page changed on 2026-08-21 [1].'], web, [], [], query)).toEqual(['2026-08-21'])
+  })
+})
+
+describe('claim lines', () => {
+  const local = ['The service listens on port 8743. Releases before 2.0 used 8080.', 'Release 2.0.0 changed the default port.']
+
+  it('does not credit a citation with a literal from the next sentence on the same line', () => {
+    const answer = 'It listens on port 8743 [L1]. In release 2.0.0, these changes occurred:\n* The default port changed [L2].'
+    expect(unsupportedEvidenceLiterals(claimLines(answer), [], local)).toEqual([])
+  })
+
+  it('still checks a literal against the citation in its own sentence', () => {
+    expect(unsupportedEvidenceLiterals(claimLines('Release 2.0.0 is current [L1]. It listens on 8743 [L1].'), [], local)).toEqual(['2.0.0'])
+  })
+
+  it('keeps a citation that follows the sentence terminator with its sentence', () => {
+    expect(claimLines('Release 2.0.0 is current. [L2] Next sentence [L1].')).toEqual(['Release 2.0.0 is current. [L2]', 'Next sentence [L1].'])
   })
 })

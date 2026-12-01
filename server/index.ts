@@ -2,7 +2,7 @@ import { registerRetentionRoutes } from './retention-routes'
 import { admitsLocalEvidence, admitsSavedEvidence } from './evidence-intent'
 import { chooseIntelligence, validateIntelligence } from './intelligence'
 import { resolveConversation } from './conversation'
-import { unsupportedEvidenceLiterals, liveReleaseMismatch, releaseSourceExcerpts } from './evidence-validation'
+import { claimLines, unsupportedEvidenceLiterals, liveReleaseMismatch, releaseSourceExcerpts } from './evidence-validation'
 import { readCurrentProjectEvidence } from './project-evidence'
 import { InferenceModelLoadError, readModelLoadFailure } from './inference-failure'
 import { modelGenerationPolicy } from './generation-policy'
@@ -6456,7 +6456,7 @@ Answer only this question using the supplied evidence. Cite every factual senten
           }, 'skipped')
         }
         const unsupportedLiterals = unsupportedEvidenceLiterals(
-          [...collectGroundingClaimSegments(normalizeGroundingProse(answerText)), ...answerText.split('\n')],
+          [...collectGroundingClaimSegments(normalizeGroundingProse(answerText)), ...claimLines(answerText)],
           webForPrompt.map((source) => `${source.title} ${source.snippet.slice(0, MAX_WEB_SNIPPET_CHARS)}`),
           localForPrompt.map((source) => source.content.slice(0, MAX_LOCAL_SNIPPET_CHARS)),
           savedForPrompt.map((source) => `${source.title} ${source.text.slice(0, MAX_LOCAL_SNIPPET_CHARS)}`),

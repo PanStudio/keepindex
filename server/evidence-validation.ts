@@ -39,6 +39,12 @@ export function unsupportedEvidenceLiterals(
   return [...new Set(unsupported)]
 }
 
+/** Answer lines split into sentences, so a citation that closes one sentence
+ * is never credited with a literal from the next sentence on the same line. */
+export function claimLines(answer: string): string[] {
+  return answer.split('\n').flatMap((line) => line.split(/(?<=[.!?](?:\s*\[[^\]\n]+\])*)\s+(?=[A-Z0-9*_(“"`])/))
+}
+
 export function liveReleaseMismatch(query: string, answer: string, sources: readonly { snippet: string }[]): string | null {
   if (!/\b(?:latest|current|newest)\b/i.test(query)) return null
   const records = sources.filter((source) => source.snippet.startsWith('Live GitHub release record'))
