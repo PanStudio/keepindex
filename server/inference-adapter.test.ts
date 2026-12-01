@@ -429,3 +429,27 @@ describe('automatic local adapter probing', () => {
     })
   })
 })
+
+describe('gateway thinking control', () => {
+  const sentBodies = (calls: FetchCall[]) => calls.map((call) => JSON.parse(String(call.init?.body)) as Record<string, unknown>)
+
+  it('adds reasoning_effort none for a LiteLLM gateway once it identifies itself', async () => {
+    const mock = fetchStub(() => Response.json({ choices: [] }, { headers: { 'x-litellm-version': '1.111.0' } }))
+    const transport = new LocalInferenceTransport('http://gateway.example:4000', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }), mock.fetchImpl, 'k')
+    await transport.chat(request())
+    await transport.chat(request())
+    await transport.chat(request({ chatTemplateKwargs: { enable_thinking: true } }))
+    const [first, second, thinking] = sentBodies(mock.calls)
+    expect(first).not.toHaveProperty('reasoning_effort')
+    expect(second?.reasoning_effort).toBe('none')
+    expect(thinking).not.toHaveProperty('reasoning_effort')
+  })
+
+  it('leaves local runtimes on chat_template_kwargs only', async () => {
+    const mock = fetchStub(() => Response.json({ choices: [] }))
+    const transport = new LocalInferenceTransport('http://127.0.0.1:8080', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }), mock.fetchImpl)
+    await transport.chat(request())
+    await transport.chat(request())
+    expect(sentBodies(mock.calls).every((body) => !('reasoning_effort' in body))).toBe(true)
+  })
+})
