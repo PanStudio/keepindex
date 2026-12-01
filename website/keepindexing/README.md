@@ -17,6 +17,10 @@ Follow [AGENTS.md](AGENTS.md) and [LUMOS.md](LUMOS.md) for component and styling
 
 The route pages are in `src/pages`; shared guide, architecture, demo, and command components own their styles and behavior. The public site uses the Apache-2.0 KeepIndex product identity; the underlying Lumos framework retains its upstream [MIT license](LICENSE).
 
+## Analytics
+
+Optional Google Analytics 4 with Consent Mode v2 mirrors `pancode.dev`. Set `PUBLIC_GA4_MEASUREMENT_ID=G-...` at build time (or configure the `GA4_MEASUREMENT_ID` repository variable in GitHub Actions) to include `/js/analytics.js`, the consent banner, and the Google Analytics CSP origins. When unset, no analytics script or remote origins are emitted.
+
 ## Deploy
 
-See [deploy/README.md](deploy/README.md). The deployment copies only the static build and nginx configuration to Blade and builds a separate `keepindex-site` image. It does not deploy the private application.
+See [deploy/README.md](deploy/README.md) and [deploy/RELEASE-STEPS.md](deploy/RELEASE-STEPS.md). `.github/workflows/pages.yml` builds and publishes the static `dist/` output from `PanStudio/keepindex` to GitHub Pages for `keepindex.ing`. It never deploys the private application.

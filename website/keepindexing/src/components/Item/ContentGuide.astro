@@ -22,8 +22,21 @@ interface Props {
     code?: string;
     link?: { href: string; label: string };
   }[];
+  /** Additional in-page links for trailing slotted sections. */
+  extraLinks?: { id: string; title: string }[];
 }
-const { render = true, eyebrow, title, intro, sections } = Astro.props;
+const {
+  render = true,
+  eyebrow,
+  title,
+  intro,
+  sections,
+  extraLinks = [],
+} = Astro.props;
+const navItems = [
+  ...sections.map((section) => ({ id: section.id, title: section.title })),
+  ...extraLinks,
+];
 ---
 
 {
@@ -46,7 +59,7 @@ const { render = true, eyebrow, title, intro, sections } = Astro.props;
         <div class="guide_layout">
           <nav class="guide_contents" aria-label="On this page">
             <p>On this page</p>
-            {sections.map((section, index) => (
+            {navItems.map((section, index) => (
               <a href={`#${section.id}`}>
                 <span>{String(index + 1).padStart(2, "0")}</span>
                 {section.title}
@@ -76,6 +89,7 @@ const { render = true, eyebrow, title, intro, sections } = Astro.props;
                 )}
               </section>
             ))}
+            <slot />
           </div>
         </div>
       </Section>

@@ -21,7 +21,11 @@ const {
         <div class="terminal_top">
           <>
             <span>{title}</span>
-            <button type="button" aria-label={`Copy commands: ${title}`}>
+            <button
+              type="button"
+              data-copy={code}
+              aria-label={`Copy commands: ${title}`}
+            >
               Copy
             </button>
             <span class="terminal_status" role="status" aria-live="polite" />

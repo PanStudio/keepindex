@@ -1,0 +1,89 @@
+---
+import Button from "@/components/Button.astro";
+import { GA4_MEASUREMENT_ID } from "@/consts.ts";
+
+interface Props {
+  /** Set to `false` to skip rendering this component and its children. */
+  render?: boolean;
+}
+
+const { render = true } = Astro.props;
+---
+
+{
+  render && GA4_MEASUREMENT_ID && (
+    <section
+      class="consent_wrap"
+      data-consent
+      hidden
+      aria-label="Analytics choice"
+    >
+      <p class="consent_text">
+        keepindex.ing uses Google Analytics. Accept lets it set cookies to tell
+        return visits apart; Decline keeps it cookieless.{" "}
+        <a class="consent_link" href="/privacy#website">
+          Privacy
+        </a>
+      </p>
+      <div class="consent_actions">
+        <Button type="button" data-consent-choice="granted">
+          Accept
+        </Button>
+        <Button
+          type="button"
+          emphasis="secondary"
+          data-consent-choice="denied"
+        >
+          Decline
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+<style is:global>
+  @layer components {
+    .consent_wrap {
+      position: fixed;
+      z-index: 90;
+      inset: auto 1rem 1rem auto;
+      display: grid;
+      gap: 0.75rem;
+      inline-size: min(26rem, calc(100vw - 2rem));
+      padding: 1rem 1.25rem;
+      background-color: var(--dark-800);
+      color: var(--brand-ivory);
+      border: var(--border-width) solid #ffffff2b;
+      border-radius: var(--radius-small);
+      box-shadow: 0 1rem 2.5rem #00000080;
+      font-size: 0.875rem;
+      line-height: 1.5;
+
+      &[hidden] {
+        display: none;
+      }
+
+      .consent_text {
+        margin: 0;
+        color: #c7cbc1;
+      }
+
+      .consent_link {
+        color: var(--brand-green);
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+      }
+
+      .consent_actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+
+      .button_wrap {
+        padding: 0.5em 1em;
+        font-size: 0.85rem;
+      }
+    }
+  }
+</style>

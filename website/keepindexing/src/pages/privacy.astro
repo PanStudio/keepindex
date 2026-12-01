@@ -1,11 +1,31 @@
 ---
 import Layout from "@/layouts/BaseLayout.astro";
 import ContentGuide from "@/components/Item/ContentGuide.astro";
+import ContentConsentChoice from "@/components/Item/ContentConsentChoice.astro";
+import { GA4_MEASUREMENT_ID } from "@/consts.ts";
+
+const websiteParagraphs = GA4_MEASUREMENT_ID
+  ? [
+      "keepindex.ing is a static product website hosted on GitHub Pages under GitHub's privacy statement. The interactive example uses static sample data and never contacts a local KeepIndex installation. KeepIndex, the application you install on your computer, needs no account and sends no telemetry home.",
+      "This website uses Google Analytics 4. Its script loads from googletagmanager.com and reports to google-analytics.com. It records page views (the page address, its title, and the referring page) and two events: outbound_click when you follow a link to GitHub, and copy_install when you copy an install command.",
+      "Google signals and ad personalization are off, and advertising storage is always denied. The site runs no ads and no other tracker.",
+      "The site uses Google Consent Mode v2. Until you accept, analytics storage is denied: Google Analytics sets no cookies and receives only cookieless pings without an identifier for you. If you accept, it sets first-party cookies (_ga and _ga_ followed by the measurement id) to distinguish returning visits from new ones. Your answer stays in this browser's local storage under keepindex-analytics-consent.",
+      "External links, including GitHub, have their own privacy practices. Phone access displays this website, not a private KeepIndex instance.",
+    ]
+  : [
+      "keepindex.ing is a static product website hosted on GitHub Pages under GitHub's privacy statement. The interactive example uses static sample data and never contacts a local KeepIndex installation. KeepIndex, the application you install on your computer, needs no account and sends no telemetry home.",
+      "This build of the website runs no analytics: no analytics script loads and no analytics cookies are set.",
+      "External links, including GitHub, have their own privacy practices. Phone access displays this website, not a private KeepIndex instance.",
+    ];
+
 const content = {
   eyebrow: "Privacy & trust",
   title: "A boundary you can understand.",
   intro:
     "Your files and index stay on your computer. AI and web search have explicit destinations. Understand what each choice sends outside the installation.",
+  extraLinks: [
+    { id: "analytics-choice", title: "Change or withdraw analytics consent" },
+  ],
   sections: [
     {
       id: "local",
@@ -19,7 +39,7 @@ const content = {
       id: "ai",
       title: "Local AI by default. Remote AI by choice.",
       paragraphs: [
-        "With a local runtime, prompts and evidence go to that runtime on this computer. If you select Blade or another remote endpoint, prompts, conversation context, and retrieved excerpts go there for AI processing. Source folders and the database remain here.",
+        "With a local runtime, prompts and evidence go to that runtime on this computer. If you select a remote endpoint, prompts, conversation context, and retrieved excerpts go there for AI processing. Source folders and the database remain here.",
         "The app labels each connection as local or remote and shows the active connection beside the query box. No automatic fallback switches between connections. API keys stay in an owner-readable file on your installation, not in browser storage or the website. Endpoint redirects and credentials embedded in URLs are rejected.",
         "You control the chosen runtime or gateway. Its own logging, retention, forwarding, and model-provider settings apply to the content you send it. Use a locally executing runtime when that content must remain on the computer.",
       ],
@@ -59,15 +79,14 @@ const content = {
     {
       id: "website",
       title: "This public website",
-      paragraphs: [
-        "keepindex.ing is a static product website hosted on Blade through Cloudflare. Cloudflare and the web host process normal visitor request metadata to deliver it. The site has no added analytics scripts or private-device connection.",
-        "The interactive example contains sample data and makes no search or inference requests. External links, including GitHub, have their own privacy practices. Phone access displays this website, not a private KeepIndex instance.",
-      ],
+      paragraphs: websiteParagraphs,
     },
   ],
 };
 ---
 
-<Layout title={content.title} description={content.intro}
-  ><ContentGuide {...content} /></Layout
->
+<Layout title={content.title} description={content.intro}>
+  <ContentGuide {...content}>
+    <ContentConsentChoice step="08" />
+  </ContentGuide>
+</Layout>
