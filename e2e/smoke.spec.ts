@@ -55,3 +55,23 @@ test.describe('smoke', () => {
     expect(hasDarkAfter).toBe(!hadDark)
   })
 })
+
+test.describe('omnibar overlays', () => {
+  test('opening the Collections scope closes history suggestions so its options stay clickable', async ({ page }) => {
+    await mockAllApis(page)
+    await page.route('**/api/history*', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ history: [{ query: 'earlier question' }] }) })
+    })
+    await page.goto('/')
+    const omnibar = page.getByPlaceholder('Ask anything... search web + vault')
+    await expect(async () => {
+      await omnibar.fill('')
+      await omnibar.pressSequentially('earl')
+      await expect(page.getByText('History matches')).toBeVisible({ timeout: 500 })
+    }).toPass({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Collections search scope' }).click()
+    await expect(page.getByText('History matches')).toBeHidden()
+    await page.getByRole('button', { name: 'Exclude saved', exact: false }).click({ timeout: 3_000 })
+    await expect(page.getByRole('button', { name: 'Collections search scope' })).toContainText('No saved')
+  })
+})

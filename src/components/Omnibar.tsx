@@ -245,7 +245,7 @@ export const Omnibar = forwardRef<HTMLInputElement, OmnibarProps>(function Omnib
               <X className="size-3.5" />
             </button>
           )}
-          <CollectionsScopeControl compact={compact} />
+          <CollectionsScopeControl compact={compact} onOpen={() => setShowHistory(false)} />
           <button
             type="button"
             onClick={() => {

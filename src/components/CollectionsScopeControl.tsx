@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils'
 
 interface CollectionsScopeControlProps {
   compact?: boolean
+  /** Called when the popover opens so a parent can close competing overlays. */
+  onOpen?: () => void
 }
 
 type ScopeMode = 'include' | 'exclude' | 'only'
@@ -16,7 +18,7 @@ const SCOPE_OPTIONS: Array<{ value: ScopeMode; label: string; desc: string }> = 
   { value: 'only', label: 'Only saved', desc: 'Search only within saved knowledge' },
 ]
 
-export function CollectionsScopeControl({ compact = false }: CollectionsScopeControlProps) {
+export function CollectionsScopeControl({ compact = false, onOpen }: CollectionsScopeControlProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -89,7 +91,10 @@ export function CollectionsScopeControl({ compact = false }: CollectionsScopeCon
     <div ref={containerRef} className="relative inline-flex items-center">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (!open) onOpen?.()
+          setOpen(!open)
+        }}
         className={cn(
           'inline-flex items-center gap-1 rounded-full border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.1em] transition-colors',
           compact ? 'h-6 sm:h-7' : 'h-7 sm:h-8',
