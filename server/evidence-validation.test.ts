@@ -40,6 +40,14 @@ describe('question cutoff premises', () => {
     expect(unsupportedEvidenceLiterals(['Unknown: no source is dated 2026-08-28 [1].'], web, [], [], query)).toEqual([])
   })
 
+  it('accepts the cutoff in an Unknown: gap that follows a bold label', () => {
+    expect(unsupportedEvidenceLiterals(['*   **Staleness:** Unknown: nothing in the sources is dated after 2026-08-28 [1].'], web, [], [], query)).toEqual([])
+  })
+
+  it('still rejects the cutoff asserted before an Unknown: marker', () => {
+    expect(unsupportedEvidenceLiterals(['Updated 2026-08-28; Unknown: author [1].'], web, [], [], query)).toEqual(['2026-08-28'])
+  })
+
   it('still rejects the cutoff asserted as a fact outside a premise or gap', () => {
     expect(unsupportedEvidenceLiterals(['The page was updated on 2026-08-28 [1].'], web, [], [], query)).toEqual(['2026-08-28'])
   })
