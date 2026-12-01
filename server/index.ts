@@ -215,7 +215,8 @@ const searchRegistryContext: RegistryContext = {
 }
 export const searchRegistry = new SearchProviderRegistry(
   [
-    new SearxngSearchProvider(),
+    // Spacing between outbound searches; off under bun test so suites stay fast.
+    new SearxngSearchProvider({ minIntervalMs: boundedEnvInt(process.env.KEEPINDEX_SEARCH_MIN_INTERVAL_MS, process.env.NODE_ENV === 'test' ? 0 : 750, 0, 5000) }),
     new BraveSearchProvider(),
     new GitHubReleasesProvider(),
   ],
@@ -3417,10 +3418,16 @@ let searchEngineHealth: SearchEngineHealth = {
 
 export type EngineHistoryEntry = {
   engine: string
+  /** Searches the engine was asked and failed (blocked, timed out, errored). */
   failures: number
+  /** Searches during which SearXNG skipped it while its cooldown ran. */
+  suspendedReports: number
+  state: 'live' | 'failing' | 'suspended'
   lastReason: string | null
   lastFailedAt: number | null
+  lastSuspendedAt: number | null
   lastLiveAt: number | null
+  lastSeenAt: number
 }
 
 const MAX_ENGINE_HISTORY = 40
@@ -3428,31 +3435,77 @@ const MAX_ENGINE_HISTORY = 40
  * persists (rather than one bad query) is visible with its stated reason. */
 const engineHistory = new Map<string, EngineHistoryEntry>()
 
+/** SearXNG keeps listing an engine as "Suspended: ..." while its cooldown runs;
+ * that is the same block, not a new failure. */
+function isSuspensionReport(reason: string): boolean {
+  return /^\s*suspended\b/i.test(reason)
+}
+
 function noteEngineHistory(live: readonly string[], down: ReadonlyArray<{ engine: string; reason: string }>, at: number): void {
-  const entryFor = (engine: string): EngineHistoryEntry | null => {
+  const entryFor = (engine: string): EngineHistoryEntry => {
     const existing = engineHistory.get(engine)
     if (existing) return existing
-    if (engineHistory.size >= MAX_ENGINE_HISTORY) return null
-    const created: EngineHistoryEntry = { engine, failures: 0, lastReason: null, lastFailedAt: null, lastLiveAt: null }
+    if (engineHistory.size >= MAX_ENGINE_HISTORY) {
+      let oldest: EngineHistoryEntry | null = null
+      for (const entry of engineHistory.values()) if (!oldest || entry.lastSeenAt < oldest.lastSeenAt) oldest = entry
+      if (oldest) engineHistory.delete(oldest.engine)
+    }
+    const created: EngineHistoryEntry = {
+      engine, failures: 0, suspendedReports: 0, state: 'live', lastReason: null,
+      lastFailedAt: null, lastSuspendedAt: null, lastLiveAt: null, lastSeenAt: at,
+    }
     engineHistory.set(engine, created)
     return created
   }
   for (const engine of live) {
     const entry = entryFor(engine)
-    if (entry) entry.lastLiveAt = at
+    entry.state = 'live'
+    entry.lastLiveAt = at
+    entry.lastSeenAt = at
   }
   for (const { engine, reason } of down) {
     const entry = entryFor(engine)
-    if (!entry) continue
-    entry.failures += 1
     entry.lastReason = reason
-    entry.lastFailedAt = at
+    entry.lastSeenAt = at
+    if (isSuspensionReport(reason)) {
+      entry.suspendedReports += 1
+      entry.state = 'suspended'
+      entry.lastSuspendedAt = at
+    } else {
+      entry.failures += 1
+      entry.state = 'failing'
+      entry.lastFailedAt = at
+    }
   }
 }
 
 function getEngineHistory(): EngineHistoryEntry[] {
   return Array.from(engineHistory.values(), (entry) => ({ ...entry }))
     .sort((a, b) => (a.engine < b.engine ? -1 : a.engine > b.engine ? 1 : 0))
+}
+
+type SearxngEngineConfig = { enabled: string[]; disabled: string[]; fetchedAt: number }
+let searxngEngineConfig: SearxngEngineConfig | null = null
+const SEARXNG_CONFIG_TTL_MS = 5 * 60_000
+
+/** Engines as configured in SearXNG, so health can tell "disabled on purpose"
+ * from "failing". Read from its public /config, cached, never fatal. */
+async function readSearxngEngineConfig(): Promise<SearxngEngineConfig | null> {
+  if (searxngEngineConfig && Date.now() - searxngEngineConfig.fetchedAt < SEARXNG_CONFIG_TTL_MS) return searxngEngineConfig
+  try {
+    const response = await fetch(`${SEARXNG_URL.replace(/\/$/, '')}/config`, { signal: AbortSignal.timeout(2_000), redirect: 'error', headers: { Accept: 'application/json' } })
+    if (!response.ok) return searxngEngineConfig
+    const payload = await response.json() as { engines?: Array<{ name?: unknown; enabled?: unknown }> }
+    const engines = (payload.engines ?? []).filter((engine): engine is { name: string; enabled: unknown } => typeof engine.name === 'string').slice(0, 200)
+    searxngEngineConfig = {
+      enabled: engines.filter((engine) => engine.enabled === true).map((engine) => engine.name).sort(),
+      disabled: engines.filter((engine) => engine.enabled !== true).map((engine) => engine.name).sort(),
+      fetchedAt: Date.now(),
+    }
+  } catch {
+    // Health still reports observed engines without the configured list.
+  }
+  return searxngEngineConfig
 }
 
 function recordEngineHealth(unresponsive: unknown, results: SearchResult[]): SearchEngineHealth {
@@ -4253,6 +4306,7 @@ app.get('/api/health', async (c) => {
   // answered. Reachability alone previously scored full marks while retrieval
   // had silently collapsed to a single engine.
   const coverage = engineCoverage(searchEngineHealth)
+  const engineConfig = searxngCheck.ok ? await readSearxngEngineConfig() : null
   const healthScore = Math.round(
     (llmCheck.ok ? 40 : 0) +
     (searxngCheck.ok ? 30 * coverage : 0) +
@@ -4287,6 +4341,7 @@ app.get('/api/health', async (c) => {
       total: searchEngineHealth.live.length + searchEngineHealth.down.length,
       coveragePct: Math.round(coverage * 100),
       history: getEngineHistory(),
+      disabled: engineConfig?.disabled ?? null,
     },
     searchProviders: searchRegistry.describe(),
     llm: llmCheck.ok,
@@ -7764,6 +7819,12 @@ export const __test__ = {
   engineCoverage,
   getEngineHealth: () => searchEngineHealth,
   getEngineHistory,
+  /** Test-only seam: forget engine history and the cached engine config between cases. */
+  resetEngineHistory() {
+    engineHistory.clear()
+    searxngEngineConfig = null
+  },
+  readSearxngEngineConfig,
   chunkText,
   cleanKnowledgeText,
   nearDuplicateLocalContent,

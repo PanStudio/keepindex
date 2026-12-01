@@ -1056,16 +1056,45 @@ describe('search engine health', () => {
     expect(engineCoverage({ live: [], down: [], observedAt: null, observedQueryCount: 0 })).toBe(1)
   })
 
-  it('keeps a cumulative failure count and the latest reason per engine', () => {
-    const before = __test__.getEngineHistory().find((entry) => entry.engine === 'ledger-engine')?.failures ?? 0
+  it('counts real failures, not the cooldown reports that follow them', () => {
+    __test__.resetEngineHistory()
     recordEngineHealth([['ledger-engine', 'too many requests']], [])
-    recordEngineHealth([['ledger-engine', 'access denied']], [{ title: 'a', url: 'https://a.example', snippet: '', engines: ['ledger-live'] }])
+    recordEngineHealth([['ledger-engine', 'Suspended: too many requests']], [])
+    recordEngineHealth([['ledger-engine', 'Suspended: too many requests']], [{ title: 'a', url: 'https://a.example', snippet: '', engines: ['ledger-live'] }])
     const history = __test__.getEngineHistory()
-    const failing = history.find((entry) => entry.engine === 'ledger-engine')!
-    expect(failing.failures).toBe(before + 2)
-    expect(failing.lastReason).toBe('access denied')
-    expect(failing.lastFailedAt).not.toBeNull()
-    expect(history.find((entry) => entry.engine === 'ledger-live')?.lastLiveAt).not.toBeNull()
+    const blocked = history.find((entry) => entry.engine === 'ledger-engine')!
+    expect(blocked).toMatchObject({ failures: 1, suspendedReports: 2, state: 'suspended', lastReason: 'Suspended: too many requests' })
+    expect(history.find((entry) => entry.engine === 'ledger-live')).toMatchObject({ state: 'live', failures: 0 })
+    __test__.resetEngineHistory()
+    expect(__test__.getEngineHistory()).toEqual([])
+  })
+
+  it('evicts the least recently seen engine at the history cap', () => {
+    __test__.resetEngineHistory()
+    for (let index = 0; index < 41; index += 1) recordEngineHealth([[`engine-${String(index).padStart(2, '0')}`, 'timeout']], [])
+    const names = __test__.getEngineHistory().map((entry) => entry.engine)
+    expect(names).toHaveLength(40)
+    expect(names).not.toContain('engine-00')
+    expect(names).toContain('engine-40')
+    __test__.resetEngineHistory()
+  })
+
+  it('reads disabled engines from the SearXNG config and caches them', async () => {
+    __test__.resetEngineHistory()
+    const originalFetch = globalThis.fetch
+    let calls = 0
+    globalThis.fetch = (async () => {
+      calls += 1
+      return Response.json({ engines: [{ name: 'bing', enabled: true }, { name: 'brave', enabled: false }, { name: 'mojeek', enabled: false }] })
+    }) as unknown as typeof fetch
+    try {
+      expect(await __test__.readSearxngEngineConfig()).toMatchObject({ enabled: ['bing'], disabled: ['brave', 'mojeek'] })
+      await __test__.readSearxngEngineConfig()
+      expect(calls).toBe(1)
+    } finally {
+      globalThis.fetch = originalFetch
+      __test__.resetEngineHistory()
+    }
   })
 
   it('tolerates malformed unresponsive_engines payloads', () => {
