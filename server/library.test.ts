@@ -170,9 +170,9 @@ describe('library persistence', () => {
 
   it('failed drafts are findable in the library but never recalled', async () => {
     const { library } = await openLibrary()
-    await library.saveItem({ preset: 'prose', capture: capture({ answerMarkdown: 'An invented ecosystem architecture for clio-coder.', question: 'latest on clio-coder release' }) }, { answerStatus: 'failed_draft' })
-    expect((await library.listItems({ q: 'clio ecosystem' })).total).toBe(1)
-    expect(await library.recall('clio coder ecosystem architecture')).toHaveLength(0)
+    await library.saveItem({ preset: 'prose', capture: capture({ answerMarkdown: 'An invented ecosystem architecture for lyra-coder.', question: 'latest on lyra-coder release' }) }, { answerStatus: 'failed_draft' })
+    expect((await library.listItems({ q: 'lyra ecosystem' })).total).toBe(1)
+    expect(await library.recall('lyra coder ecosystem architecture')).toHaveLength(0)
   })
 
   it('recall distinguishes excerpts, notes, and prior answers, and dedupes shared evidence', async () => {

@@ -450,7 +450,7 @@ journeyStep('step 8: file deletion, evidence compare, archive/trash/restore/perm
 })
 
 const LIVE_QUERIES: Array<{ id: string; query: string }> = [
-  { id: 'q1-clio-coder', query: 'latest on clio-coder release and features' },
+  { id: 'q1-zed', query: 'latest on zed release and features' },
   { id: 'q2-ai-endpoint', query: 'How does KeepIndex select a local AI endpoint and model?' },
   { id: 'q3-no-evidence', query: "What is the Orchard Gateway maintainer's home address?" },
   { id: 'q4-mercury', query: 'Mercury release notes' },
@@ -474,7 +474,7 @@ for (const q of LIVE_QUERIES) {
       }
       if (q.id === 'q4-mercury') {
         expect(result.answer).toMatch(/Mercury/i)
-        expect(result.answer).not.toMatch(/Orchard[_ ]|Clio Coder/i)
+        expect(result.answer).not.toMatch(/Orchard[_ ]/i)
       }
       if (q.id === 'q5-synthesis') {
         expect(result.answer).toMatch(/8743/)

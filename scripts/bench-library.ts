@@ -280,7 +280,7 @@ function generateRealisticItem(index: number, random: () => number, collectionId
 
   const localEvidence = [
     {
-      filePath: `/home/akougkas/projects/vault/notes/${topic1}-${index}.md`,
+      filePath: `/home/user/projects/vault/notes/${topic1}-${index}.md`,
       fileName: `${topic1}-${index}.md`,
       content: `Architectural design decision records regarding ${topic1} integration and memory consumption bounds.`,
       startLine: 1,
@@ -291,7 +291,7 @@ function generateRealisticItem(index: number, random: () => number, collectionId
 
   if (random() > 0.5) {
     localEvidence.push({
-      filePath: `/home/akougkas/projects/vault/audit/run-${index}.md`,
+      filePath: `/home/user/projects/vault/audit/run-${index}.md`,
       fileName: `run-${index}.md`,
       content: `Audit log corroborating execution trail and checkpoint verification parameters for ${topic2}.`,
       startLine: 12,

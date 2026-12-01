@@ -400,19 +400,19 @@ describe('automatic local adapter probing', () => {
       'http://127.0.0.1:4000',
       resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }),
       mock.fetchImpl,
-      '  secret-blade-token  '
+      '  secret-gateway-token  '
     )
 
     await authenticated.models(AbortSignal.timeout(2000))
     expect(mock.calls[0]?.init?.headers).toEqual({
       Accept: 'application/json',
-      Authorization: 'Bearer secret-blade-token',
+      Authorization: 'Bearer secret-gateway-token',
     })
 
     await authenticated.chat(request())
     expect(mock.calls[1]?.init?.headers).toEqual({
       'Content-Type': 'application/json',
-      Authorization: 'Bearer secret-blade-token',
+      Authorization: 'Bearer secret-gateway-token',
     })
   })
 

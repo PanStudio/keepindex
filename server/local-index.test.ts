@@ -178,11 +178,11 @@ describe('LocalIndexStore candidates and backfill', () => {
     const { store } = await openStore()
     const metadata = { extension: '.md', sourceKind: 'note' as const, mimeType: 'text/markdown', extractor: 'text' as const, metadataOnly: false, aliases: [], tags: ['ops'], outgoingLinks: [], modifiedAt: 1 }
     store.writeFiles([
-      { manifest: { filePath: '/home/u/a.md', resourceId: 'r', fileName: 'a.md', size: 1, modifiedAt: 1, contentHash: 'a', extractor: 'text', sourceKind: 'note', extension: '.md', indexedBytes: 1, status: 'indexed', error: null, chunkCount: 1 }, chunks: [{ content: 'clio coder dependencies are pinned', startLine: 1, endLine: 1, metadata }] },
+      { manifest: { filePath: '/home/u/a.md', resourceId: 'r', fileName: 'a.md', size: 1, modifiedAt: 1, contentHash: 'a', extractor: 'text', sourceKind: 'note', extension: '.md', indexedBytes: 1, status: 'indexed', error: null, chunkCount: 1 }, chunks: [{ content: 'lyra coder dependencies are pinned', startLine: 1, endLine: 1, metadata }] },
       { manifest: { filePath: '/home/u/b.md', resourceId: 'r', fileName: 'b.md', size: 1, modifiedAt: 1, contentHash: 'b', extractor: 'text', sourceKind: 'note', extension: '.md', indexedBytes: 1, status: 'indexed', error: null, chunkCount: 1 }, chunks: [{ content: 'generic coder dependencies drift', startLine: 1, endLine: 1, metadata }] },
     ])
-    expect(store.candidates({ optional: ['coder', 'dependencies'], required: ['clio'], filter: {}, limit: 10 }).map((chunk) => chunk.fileName)).toEqual(['a.md'])
-    expect(store.candidates({ optional: ['coder'], required: [], excluded: ['clio'], filter: {}, limit: 10 }).map((chunk) => chunk.fileName)).toEqual(['b.md'])
+    expect(store.candidates({ optional: ['coder', 'dependencies'], required: ['lyra'], filter: {}, limit: 10 }).map((chunk) => chunk.fileName)).toEqual(['a.md'])
+    expect(store.candidates({ optional: ['coder'], required: [], excluded: ['lyra'], filter: {}, limit: 10 }).map((chunk) => chunk.fileName)).toEqual(['b.md'])
     expect(store.candidates({ optional: ['coder'], required: [], filter: { tags: ['ops'] }, limit: 10 })).toHaveLength(2)
     expect(store.candidates({ optional: ['coder'], required: [], filter: { tags: ['missing'] }, limit: 10 })).toHaveLength(0)
   })

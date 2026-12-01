@@ -46,7 +46,7 @@ describe('same-machine search provider', () => {
     expect(requireLocalSearchEndpoint('http://searxng:8080/')).toBe('http://searxng:8080')
     expect(requireLocalSearchEndpoint('http://localhost:8888/search-base/')).toBe('http://localhost:8888/search-base')
   })
-  for (const url of ['http://blade:8888', 'http://192.168.1.1:8888', 'https://search.example', 'http://u:secret@localhost:8888', 'http://localhost:8888?key=secret']) {
+  for (const url of ['http://gateway:8888', 'http://192.168.1.1:8888', 'https://search.example', 'http://u:secret@localhost:8888', 'http://localhost:8888?key=secret']) {
     it(`rejects a remote or credential-bearing search URL: ${url}`, () => {
       expect(() => requireLocalSearchEndpoint(url)).toThrow('same-machine')
     })

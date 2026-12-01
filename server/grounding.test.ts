@@ -883,7 +883,7 @@ describe('local knowledge ranking', () => {
     expect(diagnostics?.rawMatchedCount).toBe(3)
   })
 
-  it('requires the distinctive Clio anchor and rewards phrase proximity over generic coder noise', () => {
+  it('requires the distinctive Lyra anchor and rewards phrase proximity over generic coder noise', () => {
     const genericNoise = Array.from({ length: 12 }, (_, index) =>
       chunk(
         `/home/u/vault/noise/generic-coder-${index}.md`,
@@ -893,25 +893,25 @@ describe('local knowledge ranking', () => {
     setKnowledgeIndex([
       ...genericNoise,
       chunk(
-        '/home/u/vault/clio/clio-coder.md',
-        'Clio Coder dependencies include the local runtime, typed tool registry, bounded worker package, and receipt store.'
+        '/home/u/vault/lyra/lyra-coder.md',
+        'Lyra Coder dependencies include the local runtime, typed tool registry, bounded worker package, and receipt store.'
       ),
       chunk(
-        '/home/u/vault/clio/scattered.md',
-        `Clio ${'architecture context provenance storage '.repeat(14)} coder ${'unrelated discussion '.repeat(12)} dependencies are mentioned only in an appendix.`
+        '/home/u/vault/lyra/scattered.md',
+        `Lyra ${'architecture context provenance storage '.repeat(14)} coder ${'unrelated discussion '.repeat(12)} dependencies are mentioned only in an appendix.`
       ),
       chunk(
-        '/home/u/vault/research/clio-memory.md',
-        'Clio is a hardware-software disaggregated-memory research system with a network-attached memory architecture.'
+        '/home/u/vault/research/lyra-memory.md',
+        'Lyra is a hardware-software disaggregated-memory research system with a network-attached memory architecture.'
       ),
     ])
 
-    const results = searchKnowledge('clio coder dependencies', 18)
+    const results = searchKnowledge('lyra coder dependencies', 18)
     const diagnostics = getLocalRetrievalDiagnostics(results)
-    expect(results[0]?.fileName).toBe('clio-coder.md')
+    expect(results[0]?.fileName).toBe('lyra-coder.md')
     expect(results.some((result) => result.filePath.includes('/noise/'))).toBe(false)
-    expect(results.every((result) => /\bclio\b/i.test(`${result.fileName} ${result.content}`))).toBe(true)
-    expect(diagnostics?.anchorTerms).toEqual(['clio'])
+    expect(results.every((result) => /\blyra\b/i.test(`${result.fileName} ${result.content}`))).toBe(true)
+    expect(diagnostics?.anchorTerms).toEqual(['lyra'])
     expect(diagnostics?.rawMatchedCount).toBe(15)
     expect(diagnostics?.rejectedLowCoverage).toBe(12)
     expect(results[0]?.queryCoverage).toBe(1)
@@ -922,18 +922,18 @@ describe('local knowledge ranking', () => {
       '<svg data-marpit-svg="">',
       '<foreignObject><section>',
       '<header>Repeated deck title</header>',
-      '<p>Clio Coder uses bounded workers and sealed receipts.</p>',
+      '<p>Lyra Coder uses bounded workers and sealed receipts.</p>',
       '<footer>Dr. Marisol Venn • repeated on every slide</footer>',
       '</section></foreignObject></svg>',
     ].join('\n')
     const cleaned = cleanKnowledgeText(html, 'talk.html')
-    expect(cleaned).toContain('Clio Coder uses bounded workers and sealed receipts.')
+    expect(cleaned).toContain('Lyra Coder uses bounded workers and sealed receipts.')
     expect(cleaned).not.toContain('Marisol Venn')
     expect(cleaned).not.toContain('Repeated deck title')
     expect(cleaned.split('\n')).toHaveLength(html.split('\n').length)
 
     const [indexed] = chunkText(html, 500, 0, 'talk.html')
-    expect(indexed.content).toContain('Clio Coder')
+    expect(indexed.content).toContain('Lyra Coder')
     expect(indexed.content).not.toContain('<footer>')
     expect(indexed.startLine).toBe(1)
     expect(indexed.endLine).toBe(html.split('\n').length)

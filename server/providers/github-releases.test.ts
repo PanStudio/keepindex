@@ -16,7 +16,7 @@ const validConfig: ProviderConfig = {
 }
 
 const validRequest: SearchRequest = {
-  query: 'akougkas/keepindex',
+  query: 'PanStudio/keepindex',
   category: 'releases',
   count: 1,
   purpose: 'release-lookup',
@@ -62,9 +62,9 @@ describe('GitHub Releases Adapter Specifics', () => {
 
   test('parseGitHubRepo accepts owner/repo and diverse github URL formats', () => {
     expect(parseGitHubRepo('facebook/react')).toEqual({ owner: 'facebook', repo: 'react' })
-    expect(parseGitHubRepo('https://github.com/akougkas/keepindex')).toEqual({ owner: 'akougkas', repo: 'keepindex' })
-    expect(parseGitHubRepo('https://github.com/akougkas/keepindex/releases')).toEqual({ owner: 'akougkas', repo: 'keepindex' })
-    expect(parseGitHubRepo('https://github.com/akougkas/keepindex/releases/tag/v1.0')).toEqual({ owner: 'akougkas', repo: 'keepindex' })
+    expect(parseGitHubRepo('https://github.com/PanStudio/keepindex')).toEqual({ owner: 'PanStudio', repo: 'keepindex' })
+    expect(parseGitHubRepo('https://github.com/PanStudio/keepindex/releases')).toEqual({ owner: 'PanStudio', repo: 'keepindex' })
+    expect(parseGitHubRepo('https://github.com/PanStudio/keepindex/releases/tag/v1.0')).toEqual({ owner: 'PanStudio', repo: 'keepindex' })
     expect(parseGitHubRepo('http://github.com/torvalds/linux.git')).toEqual({ owner: 'torvalds', repo: 'linux' })
     expect(parseGitHubRepo('github.com/vercel/next.js')).toEqual({ owner: 'vercel', repo: 'next.js' })
   })
@@ -93,13 +93,13 @@ describe('GitHub Releases Adapter Specifics', () => {
     const outcome = await provider.search(validRequest, validConfig, context)
     expect(outcome.ok).toBe(true)
 
-    expect(getCapturedUrl()).toBe('https://api.github.com/repos/akougkas/keepindex/releases/latest')
+    expect(getCapturedUrl()).toBe('https://api.github.com/repos/PanStudio/keepindex/releases/latest')
 
     if (outcome.ok) {
       expect(outcome.results.length).toBe(1)
       const res = outcome.results[0]
       expect(res.title).toBe('KeepIndex v1.2.0: Modular Providers')
-      expect(res.url).toBe('https://github.com/akougkas/keepindex/releases/tag/v1.2.0')
+      expect(res.url).toBe('https://github.com/PanStudio/keepindex/releases/tag/v1.2.0')
       expect(res.publishedDate).toBe('2024-06-15T18:00:00Z')
       expect(res.dateConfidence).toBe('exact')
       expect(res.extra?.tagName).toBe('v1.2.0')

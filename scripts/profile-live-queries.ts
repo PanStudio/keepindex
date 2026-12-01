@@ -47,7 +47,7 @@ type ProfileResult = {
 
 const DEFAULT_QUERIES = [
   'who is Jaime Cernuda Garcia?',
-  'What is IOWarp and what problem does it solve?',
+  'What is Apache Arrow and what problem does it solve?',
   'How does SQLite WAL differ from rollback journal mode?',
   'What is the latest stable Bun release?',
   'When may Retry-After be sent with HTTP 429 and 503 responses?',

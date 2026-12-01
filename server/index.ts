@@ -2886,7 +2886,7 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
   let docFreqs = backend.docFreqs(queryTokens)
   // Bounded typo recovery for a term absent from the corpus. Person lookups,
   // capitalized names, and numeric identifiers are never rewritten: correcting
-  // "Stavrakantonaki" to a one-letter-different surname would admit a
+  // "Varkaraki" to a one-letter-different surname would admit a
   // different person, and versions or ports must match exactly.
   if (!entityCoverageRequired) {
     const correctedTerms: Array<{ from: string; to: string }> = []
@@ -2919,8 +2919,8 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
   const totalQueryWeight = Array.from(idfByToken.values()).reduce((total, value) => total + value, 0) || 1
 
   // When one short-query term is dramatically rarer than the rest, it carries
-  // the identity of the request. For "clio coder dependencies", a chunk about
-  // generic coder dependencies is not usable evidence unless it mentions Clio.
+  // the identity of the request. For "lyra coder dependencies", a chunk about
+  // generic coder dependencies is not usable evidence unless it mentions Lyra.
   const positiveDocumentFrequencies = queryTokens
     .map((token) => ({ token, df: docFreqs.get(token) ?? 0 }))
     .filter((entry) => entry.df > 0)

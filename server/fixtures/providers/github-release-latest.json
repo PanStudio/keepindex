@@ -1,8 +1,8 @@
 {
   "tag_name": "v1.2.0",
   "name": "KeepIndex v1.2.0: Modular Providers",
-  "body": "## What's Changed\n\n- Modular search provider architecture\n- Brave Search and GitHub Releases adapters\n- Provider conformance test suite\n- Settings controls for search providers\n\nFull Changelog: https://github.com/akougkas/keepindex/commits/v1.2.0",
-  "html_url": "https://github.com/akougkas/keepindex/releases/tag/v1.2.0",
+  "body": "## What's Changed\n\n- Modular search provider architecture\n- Brave Search and GitHub Releases adapters\n- Provider conformance test suite\n- Settings controls for search providers\n\nFull Changelog: https://github.com/PanStudio/keepindex/commits/v1.2.0",
+  "html_url": "https://github.com/PanStudio/keepindex/releases/tag/v1.2.0",
   "published_at": "2024-06-15T18:00:00Z",
   "created_at": "2024-06-15T17:30:00Z",
   "prerelease": false,
