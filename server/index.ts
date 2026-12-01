@@ -271,9 +271,28 @@ const MAX_CHUNKS_PER_FILE = 2
 const MAX_QUERY_CHARS = 1000
 const MAX_CONVERSATION_MESSAGES = 24
 const MAX_CONVERSATION_MESSAGE_CHARS = 2000
-const MAX_INDEXED_FILES = boundedEnvInt(process.env.KEEPINDEX_MAX_INDEXED_FILES, 8000, 1000, 100000)
+const MAX_INDEXED_FILES = boundedEnvInt(process.env.KEEPINDEX_MAX_INDEXED_FILES, 40000, 1000, 100000)
 const MAX_KNOWLEDGE_RESOURCES = 24
-const MAX_INDEXED_CHUNKS = boundedEnvInt(process.env.KEEPINDEX_MAX_INDEXED_CHUNKS, 80000, 10000, 500000)
+const MAX_INDEXED_CHUNKS = boundedEnvInt(process.env.KEEPINDEX_MAX_INDEXED_CHUNKS, 250000, 10000, 500000)
+
+/** The file and chunk budgets are shared by every resource. A new root with no
+ * budget left is refused before registration instead of completing with zero files. */
+function remainingIndexBudget(
+  outside: { files: number; chunks: number },
+  isNewResource: boolean,
+  limits = { files: MAX_INDEXED_FILES, chunks: MAX_INDEXED_CHUNKS },
+): { maxFiles: number; maxChunks: number } {
+  const maxFiles = Math.max(0, limits.files - outside.files)
+  const maxChunks = Math.max(0, limits.chunks - outside.chunks)
+  if (isNewResource && (maxFiles === 0 || maxChunks === 0)) {
+    throw new Error(
+      `The shared index budget is full (${outside.files.toLocaleString('en-US')} of ${limits.files.toLocaleString('en-US')} files, ` +
+      `${outside.chunks.toLocaleString('en-US')} of ${limits.chunks.toLocaleString('en-US')} chunks). ` +
+      'Remove an unused knowledge resource or raise KEEPINDEX_MAX_INDEXED_FILES / KEEPINDEX_MAX_INDEXED_CHUNKS.'
+    )
+  }
+  return { maxFiles, maxChunks }
+}
 const MAX_SNAPSHOT_CHARS = 2_000_000
 const LLM_REQUEST_TIMEOUT_MS = 60_000
 const LLM_STREAM_TIMEOUT_MS = 180_000
@@ -3939,6 +3958,7 @@ async function indexKnowledgeResource(
     const excludedPatterns = customExcludePatterns ?? existing?.excludedPatterns ?? []
     const startedAt = Date.now()
     const outside = store.countOutsideRoot(canonicalPath)
+    const limits = remainingIndexBudget(outside, !existing)
     const running: NonNullable<PersistedKnowledgeResource['lastRefresh']> = {
       status: 'running', startedAt, finishedAt: null, changedFiles: 0, unchangedFiles: 0,
       removedFiles: 0, failedFiles: 0, durationMs: null,
@@ -3977,10 +3997,7 @@ async function indexKnowledgeResource(
         resourceId: base.id,
         excludedPatterns,
         signal,
-        limits: {
-          maxFiles: Math.max(0, MAX_INDEXED_FILES - outside.files),
-          maxChunks: Math.max(0, MAX_INDEXED_CHUNKS - outside.chunks),
-        },
+        limits,
         onProgress: hooks.onProgress,
       })
       const finishedAt = Date.now()
@@ -7563,6 +7580,7 @@ Return the research report using these headings: # Executive Summary; ## Key Fin
 })
 
 export const __test__ = {
+  remainingIndexBudget,
   toWslPath,
   isAllowedKnowledgePath,
   formatJourneyContext,

@@ -239,3 +239,19 @@ describe('helper parsing and formatting', () => {
     expect(messages[1]?.content.length).toBeLessThanOrEqual(2003)
   })
 })
+
+describe('shared index budget', () => {
+  const limits = { files: 100, chunks: 1000 }
+
+  it('refuses a new resource when another root already used the whole budget', () => {
+    expect(() => __test__.remainingIndexBudget({ files: 40, chunks: 1000 }, true, limits)).toThrow(/shared index budget is full/)
+  })
+
+  it('lets an existing resource refresh so it can shrink or report its cap', () => {
+    expect(__test__.remainingIndexBudget({ files: 100, chunks: 1000 }, false, limits)).toEqual({ maxFiles: 0, maxChunks: 0 })
+  })
+
+  it('gives a new resource whatever budget remains', () => {
+    expect(__test__.remainingIndexBudget({ files: 30, chunks: 400 }, true, limits)).toEqual({ maxFiles: 70, maxChunks: 600 })
+  })
+})
