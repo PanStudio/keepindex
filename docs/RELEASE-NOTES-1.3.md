@@ -27,7 +27,7 @@ KeepIndex v1.3 makes answers easier to trust and KeepIndex usable from your codi
 
 ## Known limitations
 
-* **Correctness corpus**: on a remote LiteLLM gateway model (`dynamo/gemma-4-26b-a4b-it`, December 1, 2026), the unchanged corpus passed 3, 4, and 3 of 5 cases in three runs (10 of 15). Retrieval checks passed in all 15 runs. The comparison, release, and HTTP cases passed every run. The research report passed once; it sometimes omits that the vault must make no cloud calls. The seasons answer did not pass; it omits the axial tilt angle or the sun-angle mechanism. Corpus questions and the 80% citation threshold are unchanged. Local runtimes were last measured in September.
+* **Correctness corpus**: on a remote LiteLLM gateway model (`gemma-4-26b-a4b-it`, December 1, 2026), the unchanged corpus passed 3, 4, and 3 of 5 cases in three runs (10 of 15). Retrieval checks passed in all 15 runs. The comparison, release, and HTTP cases passed every run. The research report passed once; it sometimes omits that the vault must make no cloud calls. The seasons answer did not pass; it omits the axial tilt angle or the sun-angle mechanism. Corpus questions and the 80% citation threshold are unchanged. Local runtimes were last measured in September.
 * **Search engines**: Google and Wikipedia were blocking this connection during validation; answers relied on the remaining engines.
 * **Brave Search** passes conformance tests but has not been verified against the live API.
 * **Platforms**: validated with Docker Desktop on Windows with WSL2.
