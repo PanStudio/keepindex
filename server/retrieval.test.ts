@@ -1076,11 +1076,14 @@ it('does not turn a later HTTP header question into the private project release 
 })
 
 describe('research broadening', () => {
-  it('keeps only the user terms and targets two non-general categories', () => {
+  it('keeps only the user terms, adds a keyword general query and two other categories', () => {
     expect(alternateWebDiscovery('Compare late chunking and semantic chunking for my vault')).toEqual([
+      { query: 'compare late chunking semantic chunking my vault', focus: 'all' },
       { query: 'compare late chunking semantic chunking my vault', focus: 'academic' },
       { query: 'compare late chunking semantic chunking my vault', focus: 'code' },
     ])
+    // A question that is already its own keyword form is not repeated on general search.
+    expect(alternateWebDiscovery('chunking evaluation retrieval quality').map((entry) => entry.focus)).toEqual(['academic', 'code'])
     expect(alternateWebDiscovery('why')).toEqual([])
   })
 })
