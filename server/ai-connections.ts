@@ -38,7 +38,24 @@ export function describeAiConnection(connection: AiConnection) {
   return { id: connection.id, name: connection.name, url: connection.url, provider: connection.provider,
     scope: isSameMachineService(new URL(connection.url).hostname, 'inference') ? 'local' as const : 'remote' as const,
     intelligence: connection.intelligence, hasApiKey: Boolean(connection.apiKey), defaultModel: connection.defaultModel ?? '',
-    embeddingModel: connection.embeddingModel ?? readKeepIndexEnvironment('EMBEDDING_MODEL') ?? '', modelCount: connection.models.length }
+    embeddingModel: resolveEmbeddingRoute(connection)?.model ?? '', modelCount: connection.models.length }
+}
+
+export type EmbeddingRoute = { model: string; url: string; apiKey?: string; separate: boolean }
+
+/** A connection's own embedding model always runs on that connection. The
+ * environment model applies to other connections only through an explicit,
+ * separate KEEPINDEX_EMBEDDING_URL, so a model name never reaches an endpoint
+ * that was not configured for it. */
+export function resolveEmbeddingRoute(
+  connection: Pick<AiConnectionConfig, 'url' | 'apiKey' | 'embeddingModel'>,
+  read: typeof readKeepIndexEnvironment = readKeepIndexEnvironment,
+): EmbeddingRoute | undefined {
+  if (connection.embeddingModel) return { model: connection.embeddingModel, url: connection.url, apiKey: connection.apiKey, separate: false }
+  const model = read('EMBEDDING_MODEL')
+  const url = read('EMBEDDING_URL')
+  if (!model || !url) return undefined
+  return { model, url: requireInferenceEndpoint(url).replace(/\/v1$/, ''), separate: true }
 }
 
 export class AiConnections {

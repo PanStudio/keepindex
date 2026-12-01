@@ -6,7 +6,7 @@ import { unsupportedEvidenceLiterals, liveReleaseMismatch, releaseSourceExcerpts
 import { readCurrentProjectEvidence } from './project-evidence'
 import { InferenceModelLoadError, readModelLoadFailure } from './inference-failure'
 import { modelGenerationPolicy } from './generation-policy'
-import { AiConnections, describeAiConnection, aiConnectionsPath, defaultAiConnections, type ConnectionModel, type AiConnectionConfig } from './ai-connections'
+import { AiConnections, describeAiConnection, resolveEmbeddingRoute, aiConnectionsPath, defaultAiConnections, type ConnectionModel, type AiConnectionConfig } from './ai-connections'
 import { permitsLocalApiRequest, requireLocalSearchEndpoint } from './local-service-policy'
 import { SearxngSearchProvider } from './providers/searxng'
 import { BraveSearchProvider } from './providers/brave'
@@ -83,7 +83,6 @@ import {
   type RefreshResult,
 } from './local-index'
 import { readKeepIndexEnvironment } from './environment'
-import { requireInferenceEndpoint } from './inference-endpoint-policy'
 import {
   getInferenceResponseModel,
 } from './inference-adapter'
@@ -1138,21 +1137,18 @@ function cosineSimilarity(left: readonly number[], right: readonly number[]): nu
 }
 
 async function fetchLocalEmbeddings(inputs: string[], signal: AbortSignal): Promise<number[][]> {
-  const embeddingModel = ai().embeddingModel || readKeepIndexEnvironment('EMBEDDING_MODEL')
-  if (!embeddingModel || inputs.length === 0) return []
-  const configuredUrl = readKeepIndexEnvironment('EMBEDDING_URL')
-  const useConfiguredUrl = Boolean(configuredUrl && (!ai().embeddingModel || ai().embeddingModel === readKeepIndexEnvironment('EMBEDDING_MODEL')))
-  const embeddingUrl = useConfiguredUrl ? requireInferenceEndpoint(configuredUrl!).replace(/\/v1$/, '') : ai().url
+  const route = resolveEmbeddingRoute(ai())
+  if (!route || inputs.length === 0) return []
   const timed = createTimeoutSignal(signal, 12_000)
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' }
-    if (!useConfiguredUrl && ai().apiKey) headers.Authorization = `Bearer ${ai().apiKey}`
-    const response = await fetch(`${embeddingUrl}/v1/embeddings`, {
+    if (route.apiKey) headers.Authorization = `Bearer ${route.apiKey}`
+    const response = await fetch(`${route.url}/v1/embeddings`, {
       method: 'POST',
       redirect: LOCAL_INFERENCE_REDIRECT_POLICY,
       signal: timed.signal,
       headers,
-      body: JSON.stringify({ model: embeddingModel, input: inputs }),
+      body: JSON.stringify({ model: route.model, input: inputs }),
     })
     if (!response.ok) return []
     const payload = await response.json() as {
@@ -1178,7 +1174,7 @@ async function rerankLocalEvidenceWithEmbeddings(
   candidates: KnowledgeSearchResult[],
   signal: AbortSignal
 ): Promise<{ results: KnowledgeSearchResult[]; mode: 'embedding-rerank' | 'keyword'; warning?: string }> {
-  const embeddingModel = ai().embeddingModel || readKeepIndexEnvironment('EMBEDDING_MODEL')
+  const embeddingModel = resolveEmbeddingRoute(ai())?.model
   if (!embeddingModel || candidates.length < 2) {
     return {
       results: candidates,
@@ -5875,7 +5871,7 @@ app.on('POST', ['/api/chat', '/api/ask'], async (c) => {
 
     const finishEmbeddingRerank = executionTrace.start('embedding_rerank', {
       requested: allowLocal && body.semantic === true,
-      model: ai().embeddingModel || null,
+      model: resolveEmbeddingRoute(ai())?.model ?? null,
       candidates: localCandidates.length,
     })
     if (allowLocal && body.semantic === true) {
