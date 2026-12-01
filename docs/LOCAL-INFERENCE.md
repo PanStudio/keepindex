@@ -41,7 +41,7 @@ LLM_MODEL=provider/model
 
 - **Routed model IDs**: gateway-prefixed identifiers such as `provider/model` are preserved verbatim when listing models and dispatching requests.
 - **Embeddings**: configure `KEEPINDEX_EMBEDDING_MODEL` to run embeddings on the active connection, or set `KEEPINDEX_EMBEDDING_URL` to target a separate OpenAI-compatible embedding endpoint. A connection's own saved embedding model always wins; the `KEEPINDEX_EMBEDDING_MODEL` environment variable applies to other connections only when `KEEPINDEX_EMBEDDING_URL` is also set.
-- **Disabling thinking mode**: when thinking is off, KeepIndex sends `reasoning_effort: "none"` to a LiteLLM gateway because LiteLLM ignores `chat_template_kwargs`.
+- **Disabling thinking mode**: when thinking is off, KeepIndex sends `reasoning_effort: "none"` to a LiteLLM gateway because LiteLLM ignores `chat_template_kwargs`. KeepIndex recognizes the gateway during model discovery with one unauthenticated request to its `/health/liveliness` endpoint, or from the first answer's response headers.
 
 ## DiffusionGemma compatibility
 

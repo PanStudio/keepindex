@@ -426,7 +426,29 @@ export class LocalInferenceTransport {
       signal,
       headers,
     })
+    if (adapter.kind !== 'ollama' && response.ok) await this.detectGateway(signal)
     return adapter.kind === 'ollama' ? normalizeOllamaModelsResponse(response) : response
+  }
+
+  /** Once per connection, ask LiteLLM's unauthenticated liveliness endpoint so
+   * the first answer after a restart already turns thinking off. It loads no
+   * model and carries no credential; any failure leaves detection to the first
+   * chat response. */
+  private gatewayProbed = false
+  private async detectGateway(signal: AbortSignal): Promise<void> {
+    if (this.gatewayProbed || this.reasoningEffortControl) return
+    this.gatewayProbed = true
+    try {
+      const probe = await this.fetch(`${this.baseUrl}/health/liveliness`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
+        headers: { Accept: 'application/json' },
+      })
+      const text = probe.ok ? (await probe.text()).slice(0, 200) : ''
+      if (!probe.ok && probe.body) await probe.body.cancel().catch(() => {})
+      if (/I'm alive/i.test(text)) this.reasoningEffortControl = true
+    } catch {
+      // Detection is an optimization only.
+    }
   }
 
   async models(signal: AbortSignal): Promise<Response> {

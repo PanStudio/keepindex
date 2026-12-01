@@ -410,7 +410,7 @@ describe('automatic local adapter probing', () => {
     })
 
     await authenticated.chat(request())
-    expect(mock.calls[1]?.init?.headers).toEqual({
+    expect(mock.calls.find((call) => call.url.endsWith('/v1/chat/completions'))?.init?.headers).toEqual({
       'Content-Type': 'application/json',
       Authorization: 'Bearer secret-gateway-token',
     })
@@ -451,5 +451,33 @@ describe('gateway thinking control', () => {
     await transport.chat(request())
     await transport.chat(request())
     expect(sentBodies(mock.calls).every((body) => !('reasoning_effort' in body))).toBe(true)
+  })
+})
+
+describe('gateway detection during discovery', () => {
+  it('turns thinking off from the first answer when the liveliness probe identifies LiteLLM', async () => {
+    const mock = fetchStub((url) => {
+      if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: 'gateway/model' }] })
+      if (url.endsWith('/health/liveliness')) return Response.json("I'm alive!")
+      return Response.json({ choices: [] })
+    })
+    const transport = new LocalInferenceTransport('http://gateway.example:4000', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }), mock.fetchImpl, 'k')
+    await transport.models(AbortSignal.timeout(2000))
+    await transport.models(AbortSignal.timeout(2000))
+    await transport.chat(request())
+    const probes = mock.calls.filter((call) => call.url.endsWith('/health/liveliness'))
+    expect(probes).toHaveLength(1)
+    expect(probes[0]?.init?.headers).toEqual({ Accept: 'application/json' })
+    const chat = mock.calls.find((call) => call.url.endsWith('/v1/chat/completions'))!
+    expect(JSON.parse(String(chat.init?.body)).reasoning_effort).toBe('none')
+  })
+
+  it('leaves a runtime without that endpoint unchanged', async () => {
+    const mock = fetchStub((url) => url.endsWith('/v1/models') ? Response.json({ data: [] }) : url.endsWith('/health/liveliness') ? new Response('not found', { status: 404 }) : Response.json({ choices: [] }))
+    const transport = new LocalInferenceTransport('http://127.0.0.1:8080', resolveInferenceAdapter({ KEEPINDEX_INFERENCE_PROVIDER: 'openai-compatible' }), mock.fetchImpl)
+    await transport.models(AbortSignal.timeout(2000))
+    await transport.chat(request())
+    const chat = mock.calls.find((call) => call.url.endsWith('/v1/chat/completions'))!
+    expect(JSON.parse(String(chat.init?.body))).not.toHaveProperty('reasoning_effort')
   })
 })
