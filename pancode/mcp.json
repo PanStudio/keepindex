@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "keepindex": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server.mjs"],
+      "envVars": ["KEEPINDEX_URL"],
+      "timeoutMs": 120000,
+      "toolActionClasses": {
+        "keepindex_search": "read",
+        "keepindex_read": "read",
+        "keepindex_recall": "read",
+        "keepindex_status": "read"
+      }
+    }
+  }
+}

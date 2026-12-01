@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pluginServerSourceDigest } from '../scripts/build-plugin-server'
+
+const root = join(import.meta.dir, '..')
+const plugin = join(root, 'pancode')
+
+describe('KeepIndex Agent Plugin', () => {
+  it('ships a server.mjs built from the current MCP sources', () => {
+    const banner = readFileSync(join(plugin, 'server.mjs'), 'utf8').split('\n', 2)[1] ?? ''
+    expect(banner).toBe(`// source-sha256: ${pluginServerSourceDigest(root)}`)
+  })
+
+  it('declares every component it names and classifies every tool as read', async () => {
+    const manifest = JSON.parse(readFileSync(join(plugin, 'plugin.json'), 'utf8'))
+    expect(manifest.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
+    for (const component of manifest.extensions['dev.pancode'].components) expect(existsSync(join(plugin, component.path))).toBe(true)
+    const { createMcpServer } = await import('../cli/mcp-server')
+    const toolNames = createMcpServer({ appUrl: 'http://127.0.0.1:5173', version: 'test' }).tools.map((tool) => tool.name).sort()
+    const classes = JSON.parse(readFileSync(join(plugin, 'mcp.json'), 'utf8')).mcpServers.keepindex.toolActionClasses
+    expect(Object.keys(classes).sort()).toEqual(toolNames)
+    expect(Object.values(classes).every((value) => value === 'read')).toBe(true)
+  })
+
+  it('runs under Node and lists the tools over stdio', async () => {
+    const child = Bun.spawn(['node', join(plugin, 'server.mjs')], {
+      stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+      env: { PATH: process.env.PATH ?? '', KEEPINDEX_URL: 'http://127.0.0.1:5173' },
+    })
+    child.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n')
+    child.stdin.end()
+    const output = await new Response(child.stdout).text()
+    expect(await child.exited).toBe(0)
+    const messages = output.trim().split('\n').map((line) => JSON.parse(line))
+    expect(messages.find((message) => message.id === 1)?.result.serverInfo.name).toBe('keepindex')
+    expect(messages.find((message) => message.id === 2)?.result.tools).toHaveLength(4)
+  })
+
+  it('refuses a KeepIndex URL that is not loopback', async () => {
+    const child = Bun.spawn(['node', join(plugin, 'server.mjs')], {
+      stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+      env: { PATH: process.env.PATH ?? '', KEEPINDEX_URL: 'http://example.com:5173' },
+    })
+    child.stdin.end()
+    expect(await child.exited).toBe(2)
+    expect(await new Response(child.stderr).text()).toContain('loopback')
+  })
+})

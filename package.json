@@ -36,6 +36,7 @@
     "bench:report": "bun scripts/summarize-model-benchmarks.ts",
     "test:e2e": "bash ./scripts/test-e2e.sh",
     "build": "tsc -b && vite build",
+    "plugin:build": "bun scripts/build-plugin-server.ts",
     "brand:generate": "bash ./scripts/generate-brand-assets.sh",
     "brand:check": "bun ./scripts/generate-brand-vectors.mjs --check",
     "preview": "vite preview"
