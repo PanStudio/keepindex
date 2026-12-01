@@ -25,7 +25,40 @@ function isSafeHttpUrl(value: string): boolean {
   }
 }
 
+function waitFor(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 export class SearxngSearchProvider implements SearchProvider {
+  /** Minimum spacing between outbound searches from this instance. Concurrent
+   * research branches otherwise burst into public engines and get every
+   * working engine suspended at once. */
+  private readonly minIntervalMs: number
+  private nextSlotAt = 0
+
+  constructor(options: { minIntervalMs?: number } = {}) {
+    this.minIntervalMs = Math.max(0, options.minIntervalMs ?? 0)
+  }
+
+  private async pace(now: () => number, signal?: AbortSignal): Promise<void> {
+    if (this.minIntervalMs === 0) return
+    const slot = Math.max(now(), this.nextSlotAt)
+    this.nextSlotAt = slot + this.minIntervalMs
+    const wait = slot - now()
+    if (wait > 0) await waitFor(wait, signal)
+  }
+
   readonly identity: ProviderIdentity = {
     id: 'searxng',
     label: 'SearXNG (Local)',
@@ -167,6 +200,7 @@ export class SearxngSearchProvider implements SearchProvider {
     const searchUrl = `${baseUrl}/search?${parts.join('&')}`
 
     try {
+      await this.pace(context.now, request.signal)
       const response = await context.fetch(searchUrl, {
         signal: request.signal,
         headers: { Accept: 'application/json' },

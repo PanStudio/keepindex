@@ -227,3 +227,30 @@ describe('SearxngSearchProvider', () => {
     expect(call.url).toContain('engines=google%2Cbing%2Cwikipedia')
   })
 })
+
+describe('outbound search pacing', () => {
+  test('spaces concurrent searches by the configured interval', async () => {
+    const provider = new SearxngSearchProvider({ minIntervalMs: 60 })
+    const startedAt: number[] = []
+    const context = {
+      fetch: (async () => {
+        startedAt.push(performance.now())
+        return Response.json({ results: [] })
+      }) as unknown as typeof fetch,
+      now: () => performance.now(),
+      log: () => {},
+    }
+    await Promise.all([0, 1, 2].map((index) => provider.search({ ...baseRequest, query: `q${index}` }, baseConfig, context)))
+    expect(startedAt).toHaveLength(3)
+    const gaps = startedAt.slice(1).map((time, index) => time - startedAt[index]!)
+    expect(gaps.every((gap) => gap >= 50)).toBe(true)
+  })
+
+  test('does not wait when pacing is off', async () => {
+    const provider = new SearxngSearchProvider()
+    const begin = performance.now()
+    const context = { fetch: (async () => Response.json({ results: [] })) as unknown as typeof fetch, now: () => performance.now(), log: () => {} }
+    await Promise.all([0, 1, 2].map((index) => provider.search({ ...baseRequest, query: `q${index}` }, baseConfig, context)))
+    expect(performance.now() - begin).toBeLessThan(50)
+  })
+})
