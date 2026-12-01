@@ -1,12 +1,24 @@
 import type { CorrectnessCorpusCase } from './correctness-corpus'
 
-/** The subset of a persisted source pack that the corpus grades. */
+/** The subset of a persisted source pack that the corpus grades. Local
+ * sources keep only their file name: packs never record private paths. */
 export type CorpusSourcePack = {
   web: Array<{ title?: string; url?: string; snippet?: string }>
-  local: Array<{ fileName?: string; filePath?: string; content?: string }>
+  local: Array<{ fileName?: string; content?: string }>
 }
 
 type Expectations = CorrectnessCorpusCase['expectations']
+
+/** Keeps only the graded, path-free fields of a streamed or persisted pack. */
+export function toCorpusPack(raw: unknown): CorpusSourcePack {
+  const value = (raw ?? {}) as { web?: unknown[]; local?: unknown[] }
+  const rows = (items: unknown[] | undefined) => (Array.isArray(items) ? items : []) as Array<Record<string, unknown>>
+  const text = (item: Record<string, unknown>, key: string) => typeof item[key] === 'string' ? item[key] as string : undefined
+  return {
+    web: rows(value.web).map((item) => ({ title: text(item, 'title'), url: text(item, 'url'), snippet: text(item, 'snippet') })),
+    local: rows(value.local).map((item) => ({ fileName: text(item, 'fileName'), content: text(item, 'content') })),
+  }
+}
 
 function matches(pattern: string, value: string): boolean {
   return new RegExp(pattern, 'is').test(value)
@@ -15,7 +27,7 @@ function matches(pattern: string, value: string): boolean {
 function sourceEvidence(pack: CorpusSourcePack): string {
   return [
     ...pack.web.flatMap((source) => [source.title ?? '', source.url ?? '', source.snippet ?? '']),
-    ...pack.local.flatMap((source) => [source.fileName ?? '', source.filePath ?? '', source.content ?? '']),
+    ...pack.local.flatMap((source) => [source.fileName ?? '', source.content ?? '']),
   ].join('\n')
 }
 
@@ -101,12 +113,31 @@ export function gradeAnswer(
   return failures
 }
 
-/** Saved packs contain private local excerpts, so they never go inside the repository. */
+/** Saved packs contain private local excerpts, so they never go inside the
+ * repository. Both paths must already be resolved through realpath. */
 export function isInsideDirectory(candidate: string, directory: string): boolean {
   const normalize = (path: string) => path.replace(/\/+$/, '')
   const child = normalize(candidate)
   const parent = normalize(directory)
   return child === parent || child.startsWith(`${parent}/`)
+}
+
+/** The real location a not-yet-created directory would have: the realpath of
+ * its nearest existing ancestor joined with the remaining segments. */
+export function resolveRealTarget(
+  target: string,
+  realpath: (path: string) => string,
+  exists: (path: string) => boolean,
+): string {
+  const parts: string[] = []
+  let current = target.replace(/\/+$/, '') || '/'
+  while (!exists(current)) {
+    const slash = current.lastIndexOf('/')
+    if (slash <= 0) return target
+    parts.unshift(current.slice(slash + 1))
+    current = current.slice(0, slash)
+  }
+  return [realpath(current), ...parts].join('/')
 }
 
 export type RetrievalTally = Record<string, { runs: number; passed: number; failures: Record<string, number> }>

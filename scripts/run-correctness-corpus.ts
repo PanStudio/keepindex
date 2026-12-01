@@ -1,11 +1,14 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { CORRECTNESS_CORPUS, type CorrectnessCorpusCase } from '../server/correctness-corpus'
 import {
   gradeAnswer,
   gradeRetrieval,
   isInsideDirectory,
+  resolveRealTarget,
   tallyRetrieval,
+  toCorpusPack,
   type CorpusSourcePack,
 } from '../server/correctness-corpus-grading'
 import { readKeepIndexEnvironment } from '../server/environment'
@@ -66,7 +69,7 @@ function argumentValue(name: string): string | null {
   return index >= 0 ? process.argv[index + 1] ?? null : null
 }
 
-const repositoryRoot = resolve(dirname(new URL(import.meta.url).pathname), '..')
+const repositoryRoot = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..'))
 const baseUrl = (
   argumentValue('--base-url') ?? readKeepIndexEnvironment('URL') ?? 'http://127.0.0.1:5173'
 ).replace(/\/$/, '')
@@ -82,22 +85,14 @@ const repeat = Math.max(1, Math.min(20, Number(argumentValue('--repeat') ?? '1')
 
 function requireOutsideRepository(directory: string): string {
   const absolute = resolve(directory)
-  if (isInsideDirectory(absolute, repositoryRoot)) {
+  // A symlink must not route private packs back into the repository.
+  if (isInsideDirectory(resolveRealTarget(absolute, realpathSync, existsSync), repositoryRoot)) {
     console.error(`Saved packs contain private local excerpts; choose a directory outside ${repositoryRoot}.`)
     process.exit(2)
   }
   return absolute
 }
 
-function publicPack(raw: unknown): CorpusSourcePack {
-  const value = (raw ?? {}) as { web?: unknown[]; local?: unknown[] }
-  const rows = (items: unknown[] | undefined) => (Array.isArray(items) ? items : []) as Array<Record<string, unknown>>
-  const text = (item: Record<string, unknown>, key: string) => typeof item[key] === 'string' ? item[key] as string : undefined
-  return {
-    web: rows(value.web).map((item) => ({ title: text(item, 'title'), url: text(item, 'url'), snippet: text(item, 'snippet') })),
-    local: rows(value.local).map((item) => ({ fileName: text(item, 'fileName'), filePath: text(item, 'filePath'), content: text(item, 'content') })),
-  }
-}
 
 async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResult; saved: SavedPack }> {
   const requestId = `corpus-${entry.id}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`
@@ -126,7 +121,7 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
           if (Array.isArray(subQuestions)) planCount = subQuestions.length
         }
         if (event.type === 'sources') {
-          streamedPack = publicPack(event.data)
+          streamedPack = toCorpusPack(event.data)
           if (retrievalOnly) controller.abort()
         }
       },
@@ -156,7 +151,7 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
   if (!recordResponse.ok) throw new Error(`${entry.id}: query record HTTP ${recordResponse.status}`)
   const payload = await recordResponse.json() as { record: QueryRecord }
   const record = payload.record
-  const pack = publicPack(record.sourcePack)
+  const pack = toCorpusPack(record.sourcePack)
   const retrievalFailures = gradeRetrieval(entry.expectations, pack)
   const failures = [...retrievalFailures, ...gradeAnswer(entry.expectations, record, eventTypes, planCount)]
   return {
@@ -190,7 +185,8 @@ function harnessError(entry: CorrectnessCorpusCase, error: unknown): CaseResult 
     requestId: '',
     passed: false,
     failures: [error instanceof Error ? error.message : String(error)],
-    retrievalFailures: [],
+    // A run that never produced a pack counts as a retrieval failure in tallies.
+    retrievalFailures: [`harness error: ${error instanceof Error ? error.message : String(error)}`],
     outcome: 'harness-error',
     elapsedMs: 0,
     webSources: 0,
@@ -243,11 +239,16 @@ if (replayDir) {
     if (!entry || !cases.includes(entry)) return []
     return [{ id: saved.id, failures: gradeRetrieval(entry.expectations, saved.pack) }]
   })
+  if (entries.length === 0) {
+    console.error(`No saved packs for the selected case(s) under ${replayDir}.`)
+    process.exit(1)
+  }
   printTally(entries, `Retrieval replay · ${entries.length} saved packs`)
   if (entries.some((entry) => entry.failures.length > 0)) process.exitCode = 1
 } else {
   const saveRoot = savePacksDir ? requireOutsideRepository(savePacksDir) : null
   const allResults: CaseResult[] = []
+  const runs: Array<{ run: number; results: CaseResult[] }> = []
   for (let run = 1; run <= repeat; run += 1) {
     const runDir = saveRoot ? join(saveRoot, `${new Date().toISOString().replace(/[:.]/g, '-')}-run${run}`) : null
     if (runDir) mkdirSync(runDir, { recursive: true, mode: 0o700 })
@@ -263,9 +264,8 @@ if (replayDir) {
     }
     allResults.push(...results)
 
-    if (jsonOutput) {
-      console.log(JSON.stringify({ baseUrl, model, asOf: CORRECTNESS_CORPUS[0]?.asOf, retrievalOnly, run, results }, null, 2))
-    } else {
+    runs.push({ run, results })
+    if (!jsonOutput) {
       console.log(`KeepIndex correctness corpus · model=${model} · ${baseUrl}${retrievalOnly ? ' · retrieval only' : ''}${repeat > 1 ? ` · run ${run}/${repeat}` : ''}`)
       for (const result of results) {
         const status = result.passed ? 'PASS' : 'FAIL'
@@ -276,6 +276,15 @@ if (replayDir) {
       console.log(`${results.filter((result) => result.passed).length}/${results.length} cases passed`)
     }
   }
-  if (repeat > 1) printTally(allResults.map((result) => ({ id: result.id, failures: result.retrievalFailures })), `Retrieval across ${repeat} runs`)
+  const retrievalEntries = allResults.map((result) => ({ id: result.id, failures: result.retrievalFailures }))
+  if (jsonOutput) {
+    // One document per invocation, so --repeat output stays parseable.
+    const base = { baseUrl, model, asOf: CORRECTNESS_CORPUS[0]?.asOf, retrievalOnly }
+    console.log(JSON.stringify(repeat > 1
+      ? { ...base, runs, retrievalTally: tallyRetrieval(retrievalEntries) }
+      : { ...base, results: runs[0]?.results ?? [] }, null, 2))
+  } else if (repeat > 1) {
+    printTally(retrievalEntries, `Retrieval across ${repeat} runs`)
+  }
   if (allResults.some((result) => !result.passed)) process.exitCode = 1
 }

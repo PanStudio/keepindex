@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { CORRECTNESS_CORPUS } from './correctness-corpus'
-import { gradeAnswer, gradeRetrieval, isInsideDirectory, tallyRetrieval } from './correctness-corpus-grading'
+import { gradeAnswer, gradeRetrieval, isInsideDirectory, resolveRealTarget, tallyRetrieval, toCorpusPack } from './correctness-corpus-grading'
 
 const research = CORRECTNESS_CORPUS.find((entry) => entry.id === 'research-chunking')!
 const web = (host: string, index: number) => ({ title: `Source ${index}`, url: `https://${host}/page-${index}`, snippet: 'chunking evaluation' })
@@ -47,5 +47,21 @@ describe('saved pack location and tally', () => {
       { id: 'research-chunking', failures: ['web sources 4 < 5'] },
       { id: 'research-chunking', failures: [] },
     ])).toEqual({ 'research-chunking': { runs: 3, passed: 1, failures: { 'web sources N < N': 2 } } })
+  })
+})
+
+describe('saved pack privacy', () => {
+  it('drops local file paths and unknown fields from a pack', () => {
+    const pack = toCorpusPack({ local: [{ fileName: 'note.md', filePath: '/home/user/vault/private/note.md', content: 'text', resourceId: 'r' }], web: [] })
+    expect(pack.local).toEqual([{ fileName: 'note.md', content: 'text' }])
+    expect(JSON.stringify(pack)).not.toContain('/home/user')
+  })
+
+  it('resolves a symlinked, not-yet-created target to its real location', () => {
+    const links: Record<string, string> = { '/scratch/link': '/work/keepindex/test-results' }
+    const existing = new Set(['/scratch', '/scratch/link', '/work/keepindex/test-results'])
+    const target = resolveRealTarget('/scratch/link/packs/run1', (path) => links[path] ?? path, (path) => existing.has(path))
+    expect(target).toBe('/work/keepindex/test-results/packs/run1')
+    expect(isInsideDirectory(target, '/work/keepindex')).toBe(true)
   })
 })
