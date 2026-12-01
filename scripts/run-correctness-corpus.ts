@@ -1,17 +1,21 @@
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { CORRECTNESS_CORPUS, type CorrectnessCorpusCase } from '../server/correctness-corpus'
+import {
+  gradeAnswer,
+  gradeRetrieval,
+  isInsideDirectory,
+  tallyRetrieval,
+  type CorpusSourcePack,
+} from '../server/correctness-corpus-grading'
 import { readKeepIndexEnvironment } from '../server/environment'
 import { readJsonSse, type JsonSseEvent } from '../src/lib/sse'
-
-type SourcePack = {
-  web: Array<{ title?: string; url?: string; snippet?: string }>
-  local: Array<{ fileName?: string; filePath?: string; content?: string }>
-}
 
 type QueryRecord = {
   requestId: string
   outcome: string
   answerText: string
-  sourcePack: SourcePack
+  sourcePack: CorpusSourcePack
   citationIds: string[]
   grounding: {
     status: string
@@ -35,6 +39,7 @@ type CaseResult = {
   requestId: string
   passed: boolean
   failures: string[]
+  retrievalFailures: string[]
   outcome: string
   elapsedMs: number
   webSources: number
@@ -46,11 +51,22 @@ type CaseResult = {
   eventTypes: string[]
 }
 
+type SavedPack = {
+  id: string
+  requestId: string
+  savedAt: string
+  retrievalOnly: boolean
+  planDependent: boolean
+  pack: CorpusSourcePack
+  retrievalDiagnostics: unknown
+}
+
 function argumentValue(name: string): string | null {
   const index = process.argv.indexOf(name)
   return index >= 0 ? process.argv[index + 1] ?? null : null
 }
 
+const repositoryRoot = resolve(dirname(new URL(import.meta.url).pathname), '..')
 const baseUrl = (
   argumentValue('--base-url') ?? readKeepIndexEnvironment('URL') ?? 'http://127.0.0.1:5173'
 ).replace(/\/$/, '')
@@ -58,94 +74,39 @@ const model = argumentValue('--model') ?? readKeepIndexEnvironment('CORPUS_MODEL
 const selectedCase = argumentValue('--case')
 const jsonOutput = process.argv.includes('--json')
 const listOnly = process.argv.includes('--list')
+// Retrieval only: stop each stream at its source pack, before synthesis.
+const retrievalOnly = process.argv.includes('--retrieval-only')
+const savePacksDir = argumentValue('--save-packs')
+const replayDir = argumentValue('--replay')
+const repeat = Math.max(1, Math.min(20, Number(argumentValue('--repeat') ?? '1') || 1))
 
-function regex(pattern: string): RegExp {
-  return new RegExp(pattern, 'is')
+function requireOutsideRepository(directory: string): string {
+  const absolute = resolve(directory)
+  if (isInsideDirectory(absolute, repositoryRoot)) {
+    console.error(`Saved packs contain private local excerpts; choose a directory outside ${repositoryRoot}.`)
+    process.exit(2)
+  }
+  return absolute
 }
 
-function matches(pattern: string, value: string): boolean {
-  return regex(pattern).test(value)
+function publicPack(raw: unknown): CorpusSourcePack {
+  const value = (raw ?? {}) as { web?: unknown[]; local?: unknown[] }
+  const rows = (items: unknown[] | undefined) => (Array.isArray(items) ? items : []) as Array<Record<string, unknown>>
+  const text = (item: Record<string, unknown>, key: string) => typeof item[key] === 'string' ? item[key] as string : undefined
+  return {
+    web: rows(value.web).map((item) => ({ title: text(item, 'title'), url: text(item, 'url'), snippet: text(item, 'snippet') })),
+    local: rows(value.local).map((item) => ({ fileName: text(item, 'fileName'), filePath: text(item, 'filePath'), content: text(item, 'content') })),
+  }
 }
 
-function sourceEvidence(pack: SourcePack): string {
-  return [
-    ...pack.web.flatMap((source) => [source.title ?? '', source.url ?? '', source.snippet ?? '']),
-    ...pack.local.flatMap((source) => [source.fileName ?? '', source.filePath ?? '', source.content ?? '']),
-  ].join('\n')
-}
-
-function evaluate(entry: CorrectnessCorpusCase, record: QueryRecord, eventTypes: Set<string>, planCount: number | null): string[] {
-  const failures: string[] = []
-  const { expectations } = entry
-  const pack = record.sourcePack ?? { web: [], local: [] }
-  const totalSources = pack.web.length + pack.local.length
-  const evidence = sourceEvidence(pack)
-  const webUrls = pack.web.map((source) => source.url ?? '')
-  const localNames = pack.local.map((source) => source.fileName ?? '')
-  const distinctHosts = new Set(webUrls.flatMap((url) => {
-    try { return [new URL(url).hostname.replace(/^www\./, '')] } catch { return [] }
-  }))
-
-  if (record.outcome !== 'succeeded') failures.push(`outcome was ${record.outcome}${record.error ? `: ${record.error}` : ''}`)
-  if (!record.answerText.trim()) failures.push('answer was empty')
-  if (totalSources < expectations.minSources || totalSources > expectations.maxSources) {
-    failures.push(`source count ${totalSources} was outside ${expectations.minSources}..${expectations.maxSources}`)
-  }
-  if (pack.web.length < expectations.minWebSources) failures.push(`web sources ${pack.web.length} < ${expectations.minWebSources}`)
-  if (pack.local.length < expectations.minLocalSources) failures.push(`local sources ${pack.local.length} < ${expectations.minLocalSources}`)
-  if (expectations.minDistinctWebHosts != null && distinctHosts.size < expectations.minDistinctWebHosts) {
-    failures.push(`distinct web hosts ${distinctHosts.size} < ${expectations.minDistinctWebHosts}`)
-  }
-
-  for (const pattern of expectations.requiredWebUrlPatterns ?? []) {
-    if (!webUrls.some((url) => matches(pattern, url))) failures.push(`missing required web URL /${pattern}/`)
-  }
-  for (const fileName of expectations.requiredLocalFileNames ?? []) {
-    if (!localNames.includes(fileName)) failures.push(`missing required local file ${fileName}`)
-  }
-  for (const pattern of expectations.answerPatterns) {
-    if (!matches(pattern, record.answerText)) failures.push(`answer missed /${pattern}/`)
-  }
-  for (const pattern of expectations.forbiddenAnswerPatterns ?? []) {
-    if (matches(pattern, record.answerText)) failures.push(`answer matched forbidden /${pattern}/`)
-  }
-  for (const pattern of expectations.evidencePatterns ?? []) {
-    if (!matches(pattern, evidence)) failures.push(`source evidence missed /${pattern}/`)
-  }
-  for (const eventType of expectations.requiredEventTypes) {
-    if (!eventTypes.has(eventType)) failures.push(`stream missed ${eventType} event`)
-  }
-
-  if (!record.grounding) {
-    failures.push('grounding assessment missing')
-  } else {
-    if (record.grounding.invalidCitations.length > 0) {
-      failures.push(`invalid citations: ${record.grounding.invalidCitations.join(', ')}`)
-    }
-    if (record.grounding.citationCoveragePct < expectations.minCitationCoveragePct) {
-      failures.push(`citation coverage ${record.grounding.citationCoveragePct}% < ${expectations.minCitationCoveragePct}%`)
-    }
-    if (record.grounding.status !== expectations.requiredGroundingStatus) {
-      failures.push(`grounding was ${record.grounding.status}, expected ${expectations.requiredGroundingStatus}`)
-    }
-  }
-  if (record.citationIds.length === 0) failures.push('answer contained no recognized citations')
-
-  if (expectations.planQuestionRange) {
-    const [minimum, maximum] = expectations.planQuestionRange
-    if (planCount == null || planCount < minimum || planCount > maximum) {
-      failures.push(`research plan questions ${planCount ?? 'missing'} outside ${minimum}..${maximum}`)
-    }
-  }
-  return failures
-}
-
-async function runCase(entry: CorrectnessCorpusCase): Promise<CaseResult> {
+async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResult; saved: SavedPack }> {
   const requestId = `corpus-${entry.id}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`
   const eventTypes = new Set<string>()
   let planCount: number | null = null
+  let streamedPack: CorpusSourcePack | null = null
   const startedAt = Date.now()
-  const signal = AbortSignal.timeout(entry.timeoutMs)
+  const controller = new AbortController()
+  const signal = AbortSignal.any([AbortSignal.timeout(entry.timeoutMs), controller.signal])
   const response = await fetch(`${baseUrl}${entry.mode === 'research' ? '/api/research' : '/api/ask'}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -154,39 +115,112 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<CaseResult> {
   })
   if (!response.ok || !response.body) throw new Error(`${entry.id}: HTTP ${response.status}`)
 
-  await readJsonSse<CorpusEvent>(response.body, {
-    signal,
-    onEvent: (event) => {
-      if (event.requestId && event.requestId !== requestId) return
-      eventTypes.add(event.type)
-      if (event.type === 'plan' && event.data && typeof event.data === 'object') {
-        const subQuestions = (event.data as { subQuestions?: unknown }).subQuestions
-        if (Array.isArray(subQuestions)) planCount = subQuestions.length
-      }
-    },
-  })
+  try {
+    await readJsonSse<CorpusEvent>(response.body, {
+      signal,
+      onEvent: (event) => {
+        if (event.requestId && event.requestId !== requestId) return
+        eventTypes.add(event.type)
+        if (event.type === 'plan' && event.data && typeof event.data === 'object') {
+          const subQuestions = (event.data as { subQuestions?: unknown }).subQuestions
+          if (Array.isArray(subQuestions)) planCount = subQuestions.length
+        }
+        if (event.type === 'sources') {
+          streamedPack = publicPack(event.data)
+          if (retrievalOnly) controller.abort()
+        }
+      },
+    })
+  } catch (error) {
+    if (!(retrievalOnly && controller.signal.aborted)) throw error
+  }
+
+  if (retrievalOnly) {
+    if (!streamedPack) throw new Error(`${entry.id}: stream ended before its source pack`)
+    const pack: CorpusSourcePack = streamedPack
+    const retrievalFailures = gradeRetrieval(entry.expectations, pack)
+    return {
+      result: {
+        id: entry.id, category: entry.category, mode: entry.mode, requestId,
+        passed: retrievalFailures.length === 0, failures: retrievalFailures, retrievalFailures,
+        outcome: 'retrieval-only', elapsedMs: Date.now() - startedAt,
+        webSources: pack.web.length, localSources: pack.local.length,
+        citationCoveragePct: null, groundingStatus: null, engineWebProvider: null, localProvider: null,
+        eventTypes: [...eventTypes],
+      },
+      saved: { id: entry.id, requestId, savedAt: new Date().toISOString(), retrievalOnly: true, planDependent: entry.mode === 'research', pack, retrievalDiagnostics: null },
+    }
+  }
 
   const recordResponse = await fetch(`${baseUrl}/api/queries/${encodeURIComponent(requestId)}`)
   if (!recordResponse.ok) throw new Error(`${entry.id}: query record HTTP ${recordResponse.status}`)
   const payload = await recordResponse.json() as { record: QueryRecord }
   const record = payload.record
-  const failures = evaluate(entry, record, eventTypes, planCount)
+  const pack = publicPack(record.sourcePack)
+  const retrievalFailures = gradeRetrieval(entry.expectations, pack)
+  const failures = [...retrievalFailures, ...gradeAnswer(entry.expectations, record, eventTypes, planCount)]
+  return {
+    result: {
+      id: entry.id,
+      category: entry.category,
+      mode: entry.mode,
+      requestId,
+      passed: failures.length === 0,
+      failures,
+      retrievalFailures,
+      outcome: record.outcome,
+      elapsedMs: record.timings.endToEndMs ?? Date.now() - startedAt,
+      webSources: pack.web.length,
+      localSources: pack.local.length,
+      citationCoveragePct: record.grounding?.citationCoveragePct ?? null,
+      groundingStatus: record.grounding?.status ?? null,
+      engineWebProvider: record.retrievalDiagnostics?.web?.provider ?? null,
+      localProvider: record.retrievalDiagnostics?.local?.provider ?? null,
+      eventTypes: [...eventTypes],
+    },
+    saved: { id: entry.id, requestId, savedAt: new Date().toISOString(), retrievalOnly: false, planDependent: entry.mode === 'research', pack, retrievalDiagnostics: record.retrievalDiagnostics },
+  }
+}
+
+function harnessError(entry: CorrectnessCorpusCase, error: unknown): CaseResult {
   return {
     id: entry.id,
     category: entry.category,
     mode: entry.mode,
-    requestId,
-    passed: failures.length === 0,
-    failures,
-    outcome: record.outcome,
-    elapsedMs: record.timings.endToEndMs ?? Date.now() - startedAt,
-    webSources: record.sourcePack.web.length,
-    localSources: record.sourcePack.local.length,
-    citationCoveragePct: record.grounding?.citationCoveragePct ?? null,
-    groundingStatus: record.grounding?.status ?? null,
-    engineWebProvider: record.retrievalDiagnostics?.web?.provider ?? null,
-    localProvider: record.retrievalDiagnostics?.local?.provider ?? null,
-    eventTypes: [...eventTypes],
+    requestId: '',
+    passed: false,
+    failures: [error instanceof Error ? error.message : String(error)],
+    retrievalFailures: [],
+    outcome: 'harness-error',
+    elapsedMs: 0,
+    webSources: 0,
+    localSources: 0,
+    citationCoveragePct: null,
+    groundingStatus: null,
+    engineWebProvider: null,
+    localProvider: null,
+    eventTypes: [],
+  }
+}
+
+function savedPackFiles(directory: string): string[] {
+  return readdirSync(directory).flatMap((name) => {
+    const path = join(directory, name)
+    if (statSync(path).isDirectory()) return savedPackFiles(path)
+    return name.endsWith('.json') ? [path] : []
+  })
+}
+
+function printTally(entries: Array<{ id: string; failures: string[] }>, label: string): void {
+  const tally = tallyRetrieval(entries)
+  if (jsonOutput) {
+    console.log(JSON.stringify({ label, tally }, null, 2))
+    return
+  }
+  console.log(label)
+  for (const [id, row] of Object.entries(tally)) {
+    console.log(`${row.passed}/${row.runs} ${id}`)
+    for (const [kind, count] of Object.entries(row.failures)) console.log(`  ${count}× ${kind}`)
   }
 }
 
@@ -200,42 +234,48 @@ const cases = selectedCase
   : [...CORRECTNESS_CORPUS]
 if (cases.length === 0) throw new Error(`Unknown corpus case: ${selectedCase}`)
 
-const results: CaseResult[] = []
-for (const entry of cases) {
-  try {
-    results.push(await runCase(entry))
-  } catch (error) {
-    results.push({
-      id: entry.id,
-      category: entry.category,
-      mode: entry.mode,
-      requestId: '',
-      passed: false,
-      failures: [error instanceof Error ? error.message : String(error)],
-      outcome: 'harness-error',
-      elapsedMs: 0,
-      webSources: 0,
-      localSources: 0,
-      citationCoveragePct: null,
-      groundingStatus: null,
-      engineWebProvider: null,
-      localProvider: null,
-      eventTypes: [],
-    })
-  }
-}
-
-if (jsonOutput) {
-  console.log(JSON.stringify({ baseUrl, model, asOf: CORRECTNESS_CORPUS[0]?.asOf, results }, null, 2))
+if (replayDir) {
+  // Re-score saved packs against the current retrieval expectations.
+  const byId = new Map(CORRECTNESS_CORPUS.map((entry) => [entry.id, entry]))
+  const entries = savedPackFiles(requireOutsideRepository(replayDir)).flatMap((path) => {
+    const saved = JSON.parse(readFileSync(path, 'utf8')) as SavedPack
+    const entry = byId.get(saved.id)
+    if (!entry || !cases.includes(entry)) return []
+    return [{ id: saved.id, failures: gradeRetrieval(entry.expectations, saved.pack) }]
+  })
+  printTally(entries, `Retrieval replay · ${entries.length} saved packs`)
+  if (entries.some((entry) => entry.failures.length > 0)) process.exitCode = 1
 } else {
-  console.log(`KeepIndex correctness corpus · model=${model} · ${baseUrl}`)
-  for (const result of results) {
-    const status = result.passed ? 'PASS' : 'FAIL'
-    const coverage = result.citationCoveragePct == null ? '-' : `${result.citationCoveragePct}%`
-    console.log(`${status} ${result.id} · ${(result.elapsedMs / 1000).toFixed(1)}s · web=${result.webSources} local=${result.localSources} · grounding=${result.groundingStatus ?? '-'} ${coverage}`)
-    for (const failure of result.failures) console.log(`  - ${failure}`)
-  }
-  console.log(`${results.filter((result) => result.passed).length}/${results.length} cases passed`)
-}
+  const saveRoot = savePacksDir ? requireOutsideRepository(savePacksDir) : null
+  const allResults: CaseResult[] = []
+  for (let run = 1; run <= repeat; run += 1) {
+    const runDir = saveRoot ? join(saveRoot, `${new Date().toISOString().replace(/[:.]/g, '-')}-run${run}`) : null
+    if (runDir) mkdirSync(runDir, { recursive: true, mode: 0o700 })
+    const results: CaseResult[] = []
+    for (const entry of cases) {
+      try {
+        const { result, saved } = await runCase(entry)
+        results.push(result)
+        if (runDir) writeFileSync(join(runDir, `${entry.id}.json`), JSON.stringify(saved, null, 2), { mode: 0o600 })
+      } catch (error) {
+        results.push(harnessError(entry, error))
+      }
+    }
+    allResults.push(...results)
 
-if (results.some((result) => !result.passed)) process.exitCode = 1
+    if (jsonOutput) {
+      console.log(JSON.stringify({ baseUrl, model, asOf: CORRECTNESS_CORPUS[0]?.asOf, retrievalOnly, run, results }, null, 2))
+    } else {
+      console.log(`KeepIndex correctness corpus · model=${model} · ${baseUrl}${retrievalOnly ? ' · retrieval only' : ''}${repeat > 1 ? ` · run ${run}/${repeat}` : ''}`)
+      for (const result of results) {
+        const status = result.passed ? 'PASS' : 'FAIL'
+        const coverage = result.citationCoveragePct == null ? '-' : `${result.citationCoveragePct}%`
+        console.log(`${status} ${result.id} · ${(result.elapsedMs / 1000).toFixed(1)}s · web=${result.webSources} local=${result.localSources} · grounding=${result.groundingStatus ?? '-'} ${coverage}`)
+        for (const failure of result.failures) console.log(`  - ${failure}`)
+      }
+      console.log(`${results.filter((result) => result.passed).length}/${results.length} cases passed`)
+    }
+  }
+  if (repeat > 1) printTally(allResults.map((result) => ({ id: result.id, failures: result.retrievalFailures })), `Retrieval across ${repeat} runs`)
+  if (allResults.some((result) => !result.passed)) process.exitCode = 1
+}

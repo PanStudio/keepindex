@@ -24,6 +24,16 @@ curl -fsS http://localhost:5173/api/health
 
 Mount knowledge folders read-only in a machine-local `compose.override.yml` (see `compose.override.example.yml`), then add the container path in **Knowledge resources**. Saved connections in the data volume take precedence over `.env`; edit them in **Settings → AI connections**.
 
+## Run the correctness corpus
+
+```bash
+bun run test:corpus --model <model id>                         # full run: retrieval and answer checks
+bun run test:corpus --retrieval-only --repeat 3 --save-packs <dir>  # stop at each source pack; no synthesis
+bun run test:corpus --replay <dir>                             # re-score saved packs, per-case pass counts
+```
+
+`--retrieval-only` grades only the source-pack expectations (source counts, distinct hosts, required URLs and local files, evidence patterns). Ask cases make no model call before their pack; the research case still plans with the model, so its retrieval result depends on that plan. Saved packs contain excerpts from your own sources and are refused inside the repository.
+
 ## Run the live journey
 
 The journey copies synthetic fixtures from `e2e/fixtures/orchard-journey` into a working folder the server can read, saves and deletes validation items in the running installation, restarts the app container, and temporarily disables public search providers. Run it alone.
