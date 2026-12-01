@@ -16,7 +16,7 @@ export const DEFAULT_KEEPINDEX_URL = 'http://localhost:5173'
 export const DEFAULT_SEARXNG_URL = 'http://127.0.0.1:8888'
 export const DEFAULT_LLM_URL = 'http://127.0.0.1:8080'
 
-const COMMANDS = ['help', 'version', 'start', 'doctor', 'status', 'open'] as const
+const COMMANDS = ['help', 'version', 'start', 'doctor', 'status', 'open', 'mcp'] as const
 type Command = (typeof COMMANDS)[number]
 
 export type ParsedCliArgs = {
@@ -194,6 +194,7 @@ Commands:
   doctor             Check local prerequisites, ports, paths, and providers
   status             Read concise application and provider health
   open               Open the configured local KeepIndex URL
+  mcp                Serve read-only search tools to an agent over MCP (stdio)
   version            Print the keepidx version
   help [command]     Show this help or help for one command
 
@@ -239,6 +240,18 @@ Options:
 
 Open KeepIndex with the platform URL handler. When no safe handler is
 available, print the URL so it can be opened manually.
+
+Options:
+  --url <url>        Override the local application URL
+  -h, --help         Show this help
+`,
+  mcp: `Usage: keepidx mcp [--url <url>]
+
+Serve KeepIndex to an agent as a Model Context Protocol server on stdin and
+stdout. Tools are read-only: keepindex_search, keepindex_read,
+keepindex_recall and keepindex_status. They call the running local app; web
+search runs only when a call asks for it, and results never include local
+file paths. Start KeepIndex first.
 
 Options:
   --url <url>        Override the local application URL
@@ -794,6 +807,12 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
     const message = error instanceof Error ? error.message : 'invalid KeepIndex URL'
     writeErr(`keepidx: ${message}\n`)
     return 2
+  }
+
+  if (parsed.command === 'mcp') {
+    const { createMcpServer, serveStdio } = await import('./mcp-server')
+    await serveStdio(createMcpServer({ appUrl, fetch: fetcher, version: KEEPINDEX_VERSION }))
+    return 0
   }
 
   if (parsed.command === 'status') {

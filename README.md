@@ -197,6 +197,10 @@ bun run dev
 
 The native CLI supports `bun run keepidx doctor`, `status`, `status --json`, `open`, and `start --detach`. It checks the environment in which it runs; a host CLI cannot inspect Docker's internal database mount or resolve every Docker-only hostname. For the exact running stack, inspect `docker compose ps` and `curl -fsS http://localhost:5173/api/health`.
 
+### Use KeepIndex from an agent
+
+`bun run keepidx mcp` serves KeepIndex to an agent as a Model Context Protocol server over stdio. Its four tools are read-only: `keepindex_search` (files, vaults, documents and saved items by default; browser history and the public web only when a call asks for them), `keepindex_read` (the excerpt behind a hit), `keepindex_recall` (saved Collections) and `keepindex_status`. The agent composes and cites; KeepIndex retrieves through the running app's loopback API, never generates answers, writes, or changes the index, and returns opaque hit ids instead of local file paths. Start KeepIndex first, then register the command with your agent, for example `{"command": "bun", "args": ["run", "--silent", "--cwd", "/path/to/keepindex", "keepidx", "mcp"]}`.
+
 ### Tested platforms
 
 WSL2 Docker on a Windows/WSL2 workstation (24 CPU cores, 31 GiB RAM, Bun 1.3.10) was the only environment exercised in the v1.2 benchmark evaluation suite. Other platforms have not been verified in this release.

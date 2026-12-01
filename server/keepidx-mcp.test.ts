@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'bun:test'
+import { createMcpServer, serveStdio } from '../cli/mcp-server'
+
+type Call = { path: string; method: string; body: string | null }
+
+function fakeApp() {
+  const calls: Call[] = []
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    calls.push({ path: `${url.pathname}${url.search}`, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : null })
+    if (url.pathname === '/api/search') {
+      const target = url.searchParams.get('target')
+      if (target === 'web') return Response.json({ results: [{ kind: 'web', title: 'Public page', url: 'https://example.com/page', snippet: 'public', score: 0.5 }] })
+      if (target === 'files') return Response.json({ results: [{ kind: 'file', title: 'plan.md', url: '', snippet: 'Private plan text', score: 0.9, filePath: '/home/user/vault/private/plan.md', fileName: 'plan.md', startLine: 3, endLine: 8, resourceLabel: 'vault' }] })
+      return Response.json({ results: [] })
+    }
+    if (url.pathname === '/api/knowledge/file') return Response.json({ fileName: 'plan.md', startLine: 3, endLine: 8, totalLines: 20, content: 'line three\nline four' })
+    if (url.pathname === '/api/library/recall') return Response.json({ candidates: [{ itemId: 'item-1', itemTitle: 'Kept answer', title: 'Passage', text: 'Saved passage text', url: null, filePath: null, startLine: null, endLine: null, savedIn: ['item-1'] }] })
+    if (url.pathname === '/api/library/items/item-1') return Response.json({ item: { title: 'Kept answer', body: { markdown: 'Full saved markdown' } } })
+    if (url.pathname === '/api/health') return Response.json({ status: 'degraded', healthScore: 82, degradedReasons: [{ code: 'search-engines-degraded', message: 'Only 40% of engines answered.' }], aiConnectionName: 'Gateway', aiConnectionScope: 'remote', activeModel: 'provider/model' })
+    if (url.pathname === '/api/knowledge/status') return Response.json({ resources: [{ label: 'vault', mounted: true, fileCount: 12, chunkCount: 40, path: '/home/user/vault' }] })
+    return Response.json({ error: 'not found' }, { status: 404 })
+  }) as typeof fetch
+  return { calls, server: createMcpServer({ appUrl: 'http://127.0.0.1:5173', fetch: fetchImpl, version: '1.2.0' }) }
+}
+
+const call = (server: ReturnType<typeof createMcpServer>, name: string, args: Record<string, unknown> = {}) =>
+  server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) as Promise<{ result: { content: Array<{ text: string }>; structuredContent?: any; isError?: boolean } }>
+
+describe('KeepIndex MCP server', () => {
+  it('negotiates a supported protocol version and lists only read-only tools', async () => {
+    const { server } = fakeApp()
+    const init = await server.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } }) as { result: { protocolVersion: string; serverInfo: { name: string } } }
+    expect(init.result.protocolVersion).toBe('2025-03-26')
+    expect(init.result.serverInfo.name).toBe('keepindex')
+    const fallback = await server.handle({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } }) as { result: { protocolVersion: string } }
+    expect(fallback.result.protocolVersion).toBe('2025-06-18')
+    const list = await server.handle({ jsonrpc: '2.0', id: 3, method: 'tools/list' }) as { result: { tools: Array<{ name: string; annotations: { readOnlyHint: boolean } }> } }
+    expect(list.result.tools.map((tool) => tool.name)).toEqual(['keepindex_search', 'keepindex_read', 'keepindex_recall', 'keepindex_status'])
+    expect(list.result.tools.every((tool) => tool.annotations.readOnlyHint)).toBe(true)
+  })
+
+  it('searches local sources by default and the web only when asked', async () => {
+    const { server, calls } = fakeApp()
+    await call(server, 'keepindex_search', { query: 'plan' })
+    const targets = calls.map((entry) => new URLSearchParams(entry.path.split('?')[1]).get('target'))
+    expect(targets.sort()).toEqual(['documents', 'files', 'saved', 'vault'])
+    calls.length = 0
+    await call(server, 'keepindex_search', { query: 'plan', sources: ['web'] })
+    expect(calls.map((entry) => new URLSearchParams(entry.path.split('?')[1]).get('target'))).toEqual(['web'])
+  })
+
+  it('never returns local paths and reads a hit through its opaque id', async () => {
+    const { server, calls } = fakeApp()
+    const found = await call(server, 'keepindex_search', { query: 'plan' })
+    const serialized = JSON.stringify(found.result)
+    expect(serialized).not.toContain('/home/user')
+    expect(found.result.content[0]!.text).toContain('vault › plan.md (lines 3-8)')
+    const id = found.result.structuredContent.hits[0].id as string
+    expect(id).toMatch(/^kix_[0-9a-f]{16}$/)
+    const excerpt = await call(server, 'keepindex_read', { id })
+    expect(excerpt.result.content[0]!.text).toContain('plan.md lines 3-8 of 20')
+    expect(JSON.stringify(excerpt.result)).not.toContain('/home/user')
+    expect(calls.at(-1)!.path).toContain('/api/knowledge/file?path=%2Fhome%2Fuser%2Fvault%2Fprivate%2Fplan.md')
+    expect((await call(server, 'keepindex_read', { id: 'kix_unknown' })).result.isError).toBe(true)
+  })
+
+  it('returns a web hit as a URL without fetching it, and reads saved passages', async () => {
+    const { server, calls } = fakeApp()
+    const web = await call(server, 'keepindex_search', { query: 'page', sources: ['web'] })
+    const before = calls.length
+    const read = await call(server, 'keepindex_read', { id: web.result.structuredContent.hits[0].id })
+    expect(read.result.content[0]!.text).toContain('https://example.com/page')
+    expect(calls.length).toBe(before)
+    const saved = await call(server, 'keepindex_recall', { query: 'answer' })
+    expect(saved.result.content[0]!.text).toContain('Passage (saved in "Kept answer")')
+    expect((await call(server, 'keepindex_read', { id: saved.result.structuredContent.hits[0].id })).result.content[0]!.text).toBe('Full saved markdown')
+  })
+
+  it('reports status with reasons and resource labels but no paths', async () => {
+    const { server } = fakeApp()
+    const status = await call(server, 'keepindex_status')
+    expect(status.result.content[0]!.text).toContain('KeepIndex is degraded (82%).')
+    expect(status.result.content[0]!.text).toContain('Only 40% of engines answered.')
+    expect(JSON.stringify(status.result)).not.toContain('/home/user')
+  })
+
+  it('ignores notifications and rejects unknown methods', async () => {
+    const { server } = fakeApp()
+    expect(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull()
+    expect(await server.handle({ jsonrpc: '2.0', id: 9, method: 'resources/list' })).toEqual({ jsonrpc: '2.0', id: 9, error: { code: -32601, message: 'Method not found: resources/list' } })
+  })
+
+  it('speaks newline-delimited JSON-RPC over stdio', async () => {
+    const { server } = fakeApp()
+    const output: string[] = []
+    async function* input() {
+      yield '{"jsonrpc":"2.0","id":1,"method":"ping"}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\nnot json\n'
+      yield '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+    }
+    await serveStdio(server, input(), (line) => output.push(line))
+    const messages = output.map((line) => JSON.parse(line))
+    expect(messages.find((message) => message.id === 1)).toEqual({ jsonrpc: '2.0', id: 1, result: {} })
+    expect(messages.some((message) => message.error?.code === -32700)).toBe(true)
+    expect(messages.find((message) => message.id === 2)?.result.tools).toHaveLength(4)
+    expect(output.every((line) => line.endsWith('\n'))).toBe(true)
+  })
+})
