@@ -33,9 +33,12 @@ describe('AI connections', () => {
     await registry.run(() => registry.current().transport.models(AbortSignal.timeout(1000)))
     resume()
     await pending
+    // Each connection's one-time gateway probe carries no credential.
     expect(sent).toEqual([
       { url: 'http://100.64.0.10:4000/v1/models', auth: 'Bearer private-test-key' },
+      { url: 'http://100.64.0.10:4000/health/liveliness', auth: null },
       { url: 'http://localhost:13305/api/v1/models', auth: null },
+      { url: 'http://localhost:13305/api/health/liveliness', auth: null },
     ])
   })
 
