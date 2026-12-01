@@ -83,6 +83,7 @@ import {
   type RefreshResult,
 } from './local-index'
 import { readKeepIndexEnvironment } from './environment'
+import { formatQuestionParts } from './question-parts'
 import {
   getInferenceResponseModel,
 } from './inference-adapter'
@@ -6100,7 +6101,7 @@ Distinguish a published release record from a local checkout, respect the questi
 For release verification, preserve the exact release tag and publication date from the record; a shortened version label alone is insufficient to identify the release being verified.
 For comparisons, assess only the overlapping evidence; do not infer full-text identity, independence, conflicts, or freshness from partial excerpts. Attribute same-name people or products separately unless the evidence establishes identity.
 ${webSearchUnavailable ? 'Web retrieval was unavailable. Answer from the supplied private evidence and state that limitation.' : ''}
-Start directly. Answer all parts of the question concisely, normally under 200 words. Preserve technical names and requirement levels exactly. A short supported answer is preferable to unsupported detail.
+Start directly. Address every part of the question, in order, using the question's own terms and naming each entity it names. When the question asks for exact forms, grammar, values, or requirement levels, give them exactly as the excerpt states them. When the question asks for a judgment the excerpts cannot settle, such as independence, conflict, or staleness, state that explicitly instead of omitting it. Be concise, normally under 250 words. A short supported answer is preferable to unsupported detail.
 ${savedForPrompt.length ? SAVED_KNOWLEDGE_RULES : ''}
 ${journeyContext}${handoffContext}`
     finishPromptAssembly('ok', {
@@ -6220,7 +6221,7 @@ ${webSection}${localSection}${savedSection}
 <<<END_SOURCE_PACK>>>
 
 Question: ${query}
-
+${projectSubject ? '' : formatQuestionParts(query)}
 Answer only this question using the supplied evidence. Cite every factual sentence with its supporting [n], [Ln], or [Sn]. Preserve the source namespace. ${projectSubject ? 'Use the publication date from the GitHub release record, not a local changelog date.' : ''}` },
         ]
         const finishInferenceConnect = executionTrace.start('inference_connect', {
