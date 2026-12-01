@@ -11,12 +11,15 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded branch and PR runs are cancelled; every main run completes.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Runners are pinned: ubuntu-latest moved to a release Playwright's
+# Chromium does not support yet.
 jobs:
   app:
     name: App tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -50,7 +53,7 @@ jobs:
 
   website:
     name: Website check and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
