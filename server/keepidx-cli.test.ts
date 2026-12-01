@@ -406,3 +406,10 @@ describe('keepidx command behavior', () => {
     expect(output.stderr()).toContain('unknown command: not-a-command')
   })
 })
+
+describe('keepidx version', () => {
+  test('matches the package version', async () => {
+    const pkg = await Bun.file(new URL('../package.json', import.meta.url)).json() as { version: string }
+    expect(KEEPINDEX_VERSION).toBe(pkg.version)
+  })
+})
