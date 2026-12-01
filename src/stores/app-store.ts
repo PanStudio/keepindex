@@ -90,6 +90,8 @@ export type KnowledgeSource = {
   outgoingLinks?: string[]
   modifiedAt?: number
   savedIn?: string[]
+  /** This note is a saved copy (clipping) of the numbered web source. */
+  sameOrigin?: { webSource: number; match: 'exact' | 'moved' }
 }
 
 export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string }

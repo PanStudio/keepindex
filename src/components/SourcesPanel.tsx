@@ -147,6 +147,15 @@ function SavedInBadge({ count }: { count?: number }) {
   )
 }
 
+function SameOriginBadge({ origin }: { origin?: { webSource: number; match: 'exact' | 'moved' } }) {
+  if (!origin) return null
+  return (
+    <span className="ml-1 rounded border border-amber-500/30 px-1 font-mono text-[8px] uppercase text-amber-700" title={`A saved copy of web source [${origin.webSource}]${origin.match === 'moved' ? ', which has since moved' : ''}. The two share one origin and do not corroborate each other.`}>
+      copy of [{origin.webSource}]
+    </span>
+  )
+}
+
 function WebSourceCard({ source, index }: { source: Source; index: number }) {
   const [copied, setCopied] = useState(false)
   const domain = getDomain(source.url)
@@ -268,6 +277,7 @@ function LocalSourceCard({
               {source.startLine ? ` · L${source.startLine}${source.endLine && source.endLine !== source.startLine ? `–${source.endLine}` : ''}` : ''}
               {source.indexedAt && Date.now() - source.indexedAt > 24 * 60 * 60_000 ? ' · refresh due' : ''}
               <SavedInBadge count={source.savedIn?.length} />
+              <SameOriginBadge origin={source.sameOrigin} />
             </p>
             <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
               {source.content.slice(0, 150)}{source.content.length > 150 ? '…' : ''}
