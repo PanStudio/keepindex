@@ -83,6 +83,7 @@ import {
   type RefreshResult,
 } from './local-index'
 import { readKeepIndexEnvironment } from './environment'
+import { degradedReasons } from './health-reasons'
 import { formatQuestionParts } from './question-parts'
 import {
   getInferenceResponseModel,
@@ -4164,14 +4165,21 @@ app.get('/api/health', async (c) => {
     knowledgeScore * 0.1
   )
 
+  // Fewer than half the engines answering is a degraded state even though
+  // SearXNG itself is reachable: the answers are grounded on a fraction of
+  // the intended evidence.
+  const reasons = degradedReasons({
+    llmOk: llmCheck.ok,
+    searxngOk: searxngCheck.ok,
+    databaseOk: databaseCheck.ok,
+    unmountedResources: knowledgeResources.filter((_, index) => !mountedStates[index]).map((resource) => resource.label),
+    engineCoverage: coverage,
+    downEngines: searchEngineHealth.down,
+  })
+
   return c.json({
-    // Fewer than half the engines answering is a degraded state even though
-    // SearXNG itself is reachable: the answers are grounded on a fraction of
-    // the intended evidence.
-    status:
-      llmCheck.ok && searxngCheck.ok && databaseCheck.ok && unavailableResources === 0 && coverage >= 0.5
-        ? 'ok'
-        : 'degraded',
+    status: reasons.length === 0 ? 'ok' : 'degraded',
+    degradedReasons: reasons,
     healthScore,
     retrievalProviders: {
       web: { id: WEB_SEARCH_PROVIDER, transport: 'searxng-json', selfHosted: true },
