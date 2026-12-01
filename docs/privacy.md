@@ -11,7 +11,7 @@ KeepIndex separates local analysis from external network activity.
 Only two categories of outbound traffic may leave your machine:
 
 1. **Public search queries**: When you search using public web modes, the outgoing search query is sent to your configured search providers, such as a local SearXNG container or an external search API. The query sent is strictly the text of your query or documented query expansions generated directly from it.
-2. **Explicitly selected remote AI endpoints**: If you choose to configure and activate an external AI endpoint, such as the Blade AI Gateway or another OpenAI-compatible remote provider, inference prompts are sent to that specific remote endpoint. If you use local inference runtimes such as Lemonade, Ollama, or LM Studio on your machine, prompts never leave your local system.
+2. **Explicitly selected remote AI endpoints**: If you choose to configure and activate an external AI endpoint, such as a remote OpenAI-compatible gateway (for example LiteLLM) or another compatible remote provider, inference prompts are sent to that specific remote endpoint. If you use local inference runtimes such as Lemonade, Ollama, or LM Studio on your machine, prompts never leave your local system.
 
 ### What Never Leaves the Computer
 

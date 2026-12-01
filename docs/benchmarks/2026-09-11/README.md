@@ -1,6 +1,6 @@
-# ZBook local model comparison
+# Local model comparison (Windows/WSL2 workstation)
 
-This comparison tests models through the existing Lemonade public API on ZBook.
+This comparison tests models through the existing Lemonade public API on a Windows/WSL2 workstation.
 It evaluates compatibility, grounded answer synthesis, and supporting-document
 selection. It is a focused KeepIndex workload screen, not an exhaustive survey
 of Hugging Face or a reproduction of a vendor's benchmark.
@@ -20,7 +20,7 @@ temperature-0.1 profiles completed 36 trials each.
   private source packs or model reasoning text are included.
 
 **Retain Gemma 4 26B A4B with MTP as the conservative existing default on this
-128 GB ZBook.** It scored 14/16 strict answer passes and 8/8 selection passes
+128 GB Windows/WSL2 workstation.** It scored 14/16 strict answer passes and 8/8 selection passes
 in the initial profile, with 1.60-second median answer latency. This is a
 measured deployment choice, not a claim that it is universally more accurate.
 
@@ -195,13 +195,12 @@ distributions.
 
 | Query | Model | Semantic option | Time | Observed result |
 | --- | --- | --- | ---: | --- |
-| latest on clio-coder release and features | Gemma E4B QAT | false | 5.97 s | Cited v0.4.7 and September 11 publication; concrete features checked against the live GitHub release |
-| latest on clio-coder release and features | Gemma 26B A4B MTP | true | 9.55 s | Strong citation status; release facts matched the current primary record |
+| latest on lyra-coder release and features | Gemma E4B QAT | false | 5.97 s | Cited v0.4.7 and September 11 publication; concrete features checked against the live GitHub release |
+| latest on lyra-coder release and features | Gemma 26B A4B MTP | true | 9.55 s | Strong citation status; release facts matched the current primary record |
 | How does KeepIndex select a local AI endpoint and model? | Gemma E4B QAT | false | 8.86 s | Citation status was strong, but manual review found that model selection was conflated with endpoint selection |
 | How does KeepIndex select a local AI endpoint and model? | Gemma 26B A4B MTP | true | 14.06 s | Evidence checks rejected unsupported code identifiers; the draft was withheld |
 
-The primary release record was
-[iowarp/clio-coder v0.4.7](https://github.com/iowarp/clio-coder/releases/tag/v0.4.7),
+The primary release record was the live same-name project release (`lyra-coder` v0.4.7),
 published `2026-09-11T01:25:03Z`. The local-only question was run after refreshing
 the previously stale projects resource. Its outcomes are deliberately retained:
 neither a valid citation nor a selected model establishes complete semantic
@@ -224,19 +223,19 @@ idle. Restore your preferred model through Lemonade afterwards.
 
 ```bash
 bun run bench:models --manifest docs/benchmarks/2026-09-11/models.json \
-  --repeats 2 --output /tmp/keepindex-model-results.json
+  --repeats 2 --output "$SCRATCH_DIR/keepindex-model-results.json"
 
 # A selected model or an additional set of seeds:
 bun run bench:models --models Granite-4.2-3B-Q4_K_M \
-  --repeats 3 --seed-offset 10 --output /tmp/granite-confirmation.json
+  --repeats 3 --seed-offset 10 --output "$SCRATCH_DIR/granite-confirmation.json"
 
 # Recompute scores uniformly and export Markdown, CSV, and JSON:
-bun run bench:report /tmp/keepindex-model-results.json \
-  --output-dir /tmp/keepindex-model-summary
+bun run bench:report "$SCRATCH_DIR/keepindex-model-results.json" \
+  --output-dir "$SCRATCH_DIR/keepindex-model-summary"
 
 # Recreate the published matrix from its bundled raw answers:
 bun run bench:report docs/benchmarks/2026-09-11/scored-results.json \
-  --output-dir /tmp/keepindex-published-matrix
+  --output-dir "$SCRATCH_DIR/keepindex-published-matrix"
 ```
 
 Measure end-to-end KeepIndex retrieval separately: this frozen-evidence test

@@ -141,6 +141,7 @@ To prevent event loop blocking:
 
 * **Batch Sizing**: file extraction and database insertion are committed in small transactions bounded at 48 files or 2,400 chunks (`batchFiles = 48`, `batchChunks = 2400`).
 * **Cooperative Yielding**: after committing each batch, the worker calls `yieldToEventLoop()`, executing `new Promise((resolve) => setTimeout(resolve, 0))`. This allows concurrent HTTP requests, health checks, and query streams to execute without starvation.
+* **Shared Index Budget**: all registered resources share a default combined budget of 40,000 files and 250,000 chunks. Adding a new resource is refused when the shared budget is full.
 
 ## Collections Storage Model
 

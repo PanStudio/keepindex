@@ -15,9 +15,9 @@ The name **keepindex.ing** matters. People search to learn something, solve a pr
 Build this within these established boundaries:
 
 - The application, private index, Collections, and local search services run on one user's machine. Local inference is the default. Multi-device federation, pairing, and a hosted private search application are outside v1.2.
-- The development and validation machine is ZBook. KeepIndex and SearXNG run in local Docker containers; an existing Windows-hosted Lemonade server supplies local inference. Respect the actual environment rather than inventing model paths or provisioning another runtime.
-- Users can explicitly choose other AI endpoints: Lemonade, LM Studio, Ollama, compatible local services, or a remote OpenAI-compatible endpoint such as the Blade AI Gateway. Preserve authentication, routed model IDs, discovery, and model selection. Never silently move private prompts, embeddings, reranking, or synthesis to a remote service.
-- Blade hosts the static product website, `keepindex.ing`. Do not deploy the private KeepIndex application or user data there. An explicitly selected Blade AI Gateway connection remains an optional inference choice.
+- The development and validation machine is a Windows/WSL2 workstation. KeepIndex and SearXNG run in local Docker containers; an existing Windows-hosted Lemonade server supplies local inference. Respect the actual environment rather than inventing model paths or provisioning another runtime.
+- Users can explicitly choose other AI endpoints: Lemonade, LM Studio, Ollama, compatible local services, or a remote OpenAI-compatible gateway (for example LiteLLM). Preserve authentication, routed model IDs, discovery, and model selection. Never silently move private prompts, embeddings, reranking, or synthesis to a remote service.
+- GitHub Pages hosts the static product website, `keepindex.ing` (see `website/keepindexing/deploy/README.md`). Do not deploy the private KeepIndex application or user data there. An explicitly selected remote OpenAI-compatible gateway remains an optional inference choice.
 - Connected folders and vaults are source material. KeepIndex may index and read authorized content but does not reorganize, modify, delete, or become the manager of those original files. It complements tools such as Obsidian.
 - Free search through the existing SearXNG infrastructure must remain useful without an account or API key. Keyed services extend the product; they must not become a mandatory dependency.
 - Private data and diagnostic records stay local by default. Public web searches necessarily disclose the outgoing query to the selected services. Make the actual boundary understandable and enforce it in code.
@@ -37,7 +37,7 @@ Proceed with these recommendations as the first design. You may improve the mech
 
 ## 3. Start from the actual repository
 
-At handoff preparation, `/home/akougkas/projects/keepindex` was clean at `b333cd7`, package version `1.1.0`. Inspect current Git state first; it may have advanced. Preserve unrelated work, follow applicable `AGENTS.md` instructions, and use a suitable v1.2 working branch. Do not reset branches or discard existing commits to simplify the task.
+At handoff preparation, `/home/user/projects/keepindex` was clean at `b333cd7`, package version `1.1.0`. Inspect current Git state first; it may have advanced. Preserve unrelated work, follow applicable `AGENTS.md` instructions, and use a suitable v1.2 working branch. Do not reset branches or discard existing commits to simplify the task.
 
 The stack is Bun, TypeScript, Hono, SQLite, React, Zustand, Vite, Tailwind, and a containerized SearXNG instance. Extend working subsystems where reasonable. Extract cohesive modules when their boundaries improve correctness and testing; avoid replacing the application for architectural novelty.
 
@@ -60,7 +60,7 @@ Secrets may exist in local environment files and persisted connection settings. 
 
 ### Known problems you must carry forward honestly
 
-- The reported query `latest on clio-coder release and features` once produced unrelated, invented ecosystem claims. Earlier fixes improved release grounding and prevented a rejected stream from being presented as a completed answer. Preserve those fixes across streaming, refinements, saving, and recall.
+- The reported same-name project query (`latest on lyra-coder release and features`) once produced unrelated, invented ecosystem claims. Earlier fixes improved release grounding and prevented a rejected stream from being presented as a completed answer. Preserve those fixes across streaming, refinements, saving, and recall.
 - In a later live check, `How does KeepIndex select a local AI endpoint and model?` received strong citation status but confused endpoint selection with model selection. Another model response was withheld for unsupported identifiers. Citation presence is not semantic correctness.
 - The frozen model comparison recorded 357 trials across 11 model files and 14 configurations. None passed its repetitive long evidence-pack case. Compact models sometimes cited a real source ID while asserting the wrong fact. Improve retrieval and evidence packing; do not assume model size or a prompt sentence solves this.
 - Refreshing a large local resource at a combined 160,000-chunk cap was followed by a stalled query, a health request exceeding five seconds, and approximately 9 GiB application memory. Restarting recovered service; the precise cause was not isolated. Reproduce and investigate, rather than treating restart as an optimization.
@@ -99,7 +99,7 @@ Use small, medium, and large reproducible corpora, including a synthetic 160,000
 
 Record hardware, commit, model identity, inference options, index coverage, cache state, request concurrency, and external provider conditions. Separate cold and warm runs, inference-only tests, controlled pipeline tests, and live end-to-end tests. Use repeated runs and report sample counts with p50/p95 where meaningful. Timeouts, rejections, retries, and partial runs remain visible.
 
-Set numerical budgets before optimization after inspecting the baseline. Initial goals worth testing on ZBook are a sub-100 ms request acknowledgement, sub-second warm local candidate retrieval at the large corpus, and a sub-500 ms p95 health response during ordinary background indexing. These are proposed engineering targets, not current guarantees; revise with measured reasons if necessary. Choose separate realistic end-to-end budgets by query class, model, and network conditions.
+Set numerical budgets before optimization after inspecting the baseline. Initial goals worth testing on a Windows/WSL2 workstation are a sub-100 ms request acknowledgement, sub-second warm local candidate retrieval at the large corpus, and a sub-500 ms p95 health response during ordinary background indexing. These are proposed engineering targets, not current guarantees; revise with measured reasons if necessary. Choose separate realistic end-to-end budgets by query class, model, and network conditions.
 
 Freeze a representative quality set before tuning and keep a holdout set. Do not improve reported latency by silently reducing scope, disabling useful evidence, switching to a weaker workload, or rejecting answerable questions. Quality changes need semantic inspection, not just matching citation syntax. A model judge may supplement deterministic checks and human-readable evidence review; it cannot be the sole oracle.
 
@@ -155,7 +155,7 @@ Implement the free path completely and at least one genuine keyed integration th
 
 For the existing SearXNG setup:
 
-- Audit enabled/disabled engines, category coverage, query pacing, timeouts, pooling, suspension settings, and rate-limit behavior with measured useful-result yield. Historical ZBook engine failures are not universal defaults for every user's network.
+- Audit enabled/disabled engines, category coverage, query pacing, timeouts, pooling, suspension settings, and rate-limit behavior with measured useful-result yield. Historical workstation engine failures are not universal defaults for every user's network.
 - Repeated CAPTCHAs or throttling should produce adaptive backoff and honest diagnostics. Do not continually reset suspensions or intensify retries to manufacture healthy status.
 - Review the pinned image and mounted `searxng/google.py` patch for compatibility and necessity. Preserve packaging and the working override until a tested alternative replaces it. A clean clone must contain every required asset.
 - Design a validated persisted configuration path for Settings changes. The existing configuration mount is read-only; a UI toggle must not pretend it can persist by writing into that mount. Separate packaged defaults, user overrides, and generated runtime configuration; document precedence and required restarts. Recover from invalid changes without losing the last working configuration.
@@ -272,9 +272,9 @@ Deliver a coherent first-run and Settings experience. An ordinary user should be
 - Preserve loopback defaults, existing source exclusions, data volumes, user overrides, AI connections, and Collections through rebuild/restart/upgrade. Do not use destructive volume removal as a fix.
 - Keep configuration validation and health diagnostics actionable. Distinguish application readiness, model capability, index coverage, and per-provider degradation. Do not remove a failing provider from the score or reset its history merely to display `100`.
 - Verify a clean clone/package has required assets and pinned compatible dependencies. Document backup, restore, migration, and recovery. An upgrade must not strand a user's saved knowledge behind an undocumented schema change.
-- Test ZBook's actual local setup and an isolated clean configuration. State which Windows/WSL, Linux, macOS, native, or container paths were exercised. Do not infer every platform works because one Docker image built.
+- Test the Windows/WSL2 workstation's actual local setup and an isolated clean configuration. State which Windows/WSL, Linux, macOS, native, or container paths were exercised. Do not infer every platform works because one Docker image built.
 
-Rebuild and validate the local ZBook deployment after the integrated changes, preserving existing data and configuration. Exercise the deployed UI and API against the real local inference service. Restore any transient test model/settings changes and report the final active endpoint/model.
+Rebuild and validate the local workstation deployment after the integrated changes, preserving existing data and configuration. Exercise the deployed UI and API against the real local inference service. Restore any transient test model/settings changes and report the final active endpoint/model.
 
 ### Documentation and the product website
 
@@ -282,7 +282,7 @@ Update the README, architecture/configuration documentation, Collections guide, 
 
 Update `website/keepindexing` within its existing brand and Lumos guidance. Present the product around private local search and keeping useful, evidenced knowledge. Show the redesigned Collections and answer/source experience with real implemented UI and synthetic demonstration data. Make free versus keyed search, local versus explicitly remote AI, source access, retention, and the single-machine boundary understandable without burdening the main marketing narrative with implementation detail.
 
-Build and check the static site. Keep installation links and instructions accurate. Claim only shipped, tested capabilities; do not advertise federation, guaranteed factual accuracy, invisible synchronization, future model training, or untested platform support. Keep Blade's role limited to static website hosting, and provide the precise static-site release/deployment steps with the release candidate.
+Build and check the static site. Keep installation links and instructions accurate. Claim only shipped, tested capabilities; do not advertise federation, guaranteed factual accuracy, invisible synchronization, future model training, or untested platform support. Keep `keepindex.ing` limited to static website hosting on GitHub Pages, and provide the precise static-site release/deployment steps with the release candidate.
 
 ## 11. Required verification
 
@@ -326,7 +326,7 @@ Include a complete browser-driven journey on the actual local deployment:
 7. Disable public providers and test the deliberately retained knowledge offline. Distinguish available excerpts from pointer-only content that cannot be reopened.
 8. Change or remove a synthetic source and exercise archive, deletion, restoration, and permanent deletion. Verify recall and caches follow policy and original connected files remain untouched.
 
-Also run the known Clio query, the local endpoint/model-selection question, a no-evidence case, a same-name ambiguity, and a multi-source synthesis. Read the resulting answers. Preserve failures as evidence; do not report a withheld biography as a successful biography or a citation-covered confusion as a correct explanation.
+Also run the known same-name project query (`lyra-coder`), the local endpoint/model-selection question, a no-evidence case, a same-name ambiguity, and a multi-source synthesis. Read the resulting answers. Preserve failures as evidence; do not report a withheld biography as a successful biography or a citation-covered confusion as a correct explanation.
 
 Publish a compact battle-test matrix covering the configurations actually exercised: search mode/source mix, free/keyed provider path, model/runtime settings, warm/cold state, query quality, latency, resource use, and known limitations. Separate synthetic repeatable tests from live network observations. Compare the working model baseline with a relevant compact installed candidate when evaluating pipeline changes; do not silently change the user's default based on one favorable query.
 

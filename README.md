@@ -73,8 +73,9 @@ Search can run without an AI model. Answer and research modes report unavailable
 ## Select your AI
 
 Open **Settings → AI connections**. Choose Lemonade, LM Studio, Ollama, llama.cpp,
-Blade AI Gateway, or add another compatible endpoint. **Check endpoints** probes
-the configured public model APIs. Then choose a model from that endpoint's catalog.
+a remote OpenAI-compatible gateway (for example LiteLLM), or add another compatible
+endpoint. **Check endpoints** probes the configured public model APIs. Then choose
+a model from that endpoint's catalog.
 
 Local AI is recommended by default. Selecting remote AI sends prompts and retrieved
 excerpts to that endpoint; the original files and local index remain on this computer.
@@ -110,7 +111,7 @@ Restart with `docker compose up -d`, open **Knowledge resources**, and add `/hom
 
 On Windows with WSL, the source might be `/mnt/c/Users/you/Documents/notes`. On macOS it might be `/Users/you/Documents/notes`; grant Docker Desktop file sharing for that folder if prompted. A native Linux/WSL install can use accessible paths under `/home` and `/mnt` directly.
 
-KeepIndex reads text and code, PDF through Poppler, and DOCX/ODT/RTF/EPUB through Pandoc. The production image includes these extractors. Unsupported files may have metadata-only entries. Obsidian aliases, tags, and wiki links become searchable metadata. Re-index after changing files.
+KeepIndex reads text and code, PDF through Poppler, and DOCX/ODT/RTF/EPUB through Pandoc. The production image includes these extractors. Unsupported files may have metadata-only entries. Obsidian aliases, tags, and wiki links become searchable metadata. Re-index after changing files. All connected resources share a default index budget of 40,000 files and 250,000 chunks; adding a new resource is refused when that shared budget is full.
 
 Secret-like files, hidden folders, credentials, and key material are excluded by default. These exclusions are a useful filter, not a guarantee that arbitrary documents contain no secrets. Select your folders accordingly. Removing an index does not delete original files.
 
@@ -198,9 +199,9 @@ The native CLI supports `bun run keepidx doctor`, `status`, `status --json`, `op
 
 ### Tested platforms
 
-WSL2 Docker on an HP ZBook workstation (24 CPU cores, 31 GiB RAM, Bun 1.3.10) was the only environment exercised in the v1.2 benchmark evaluation suite. Other platforms have not been verified in this release.
+WSL2 Docker on a Windows/WSL2 workstation (24 CPU cores, 31 GiB RAM, Bun 1.3.10) was the only environment exercised in the v1.2 benchmark evaluation suite. Other platforms have not been verified in this release.
 
-The [v1.2 benchmark report](docs/benchmarks/2026-09-11-v1.2/README.md) details memory reduction, FTS5 query latency, and indexing performance. The earlier [ZBook model comparison](docs/benchmarks/2026-09-11/README.md) records Hugging Face weights, Lemonade configurations, and model latency measurements.
+The [v1.2 benchmark report](docs/benchmarks/2026-09-11-v1.2/README.md) details memory reduction, FTS5 query latency, and indexing performance. The earlier [local model comparison](docs/benchmarks/2026-09-11/README.md) records Hugging Face weights, Lemonade configurations, and model latency measurements.
 
 ```bash
 bun run test

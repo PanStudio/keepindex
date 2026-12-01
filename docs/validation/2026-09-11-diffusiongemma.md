@@ -2,7 +2,7 @@
 
 ## Runtime result
 
-ZBook's installed Lemonade 11.9.0 advertises the downloaded model
+The Windows/WSL2 workstation's installed Lemonade 11.9.0 advertises the downloaded model
 `diffusiongemma-26B-A4B-it-GGUF-Q4_K_M` using the `llamacpp` recipe.
 Its installed ROCm backend is b10711. Listing this model does not establish
 that the runtime can execute it.
@@ -30,7 +30,7 @@ Compatible diffusion endpoints remain usable; the model name is not blocked.
 
 ## Deployed checks
 
-The ZBook Docker application was rebuilt and restarted.
+The local Docker application was rebuilt and restarted.
 
 | Check | Result |
 | --- | --- |
