@@ -3415,6 +3415,46 @@ let searchEngineHealth: SearchEngineHealth = {
   observedQueryCount: 0,
 }
 
+export type EngineHistoryEntry = {
+  engine: string
+  failures: number
+  lastReason: string | null
+  lastFailedAt: number | null
+  lastLiveAt: number | null
+}
+
+const MAX_ENGINE_HISTORY = 40
+/** Cumulative per-engine record across searches since start, so a block that
+ * persists (rather than one bad query) is visible with its stated reason. */
+const engineHistory = new Map<string, EngineHistoryEntry>()
+
+function noteEngineHistory(live: readonly string[], down: ReadonlyArray<{ engine: string; reason: string }>, at: number): void {
+  const entryFor = (engine: string): EngineHistoryEntry | null => {
+    const existing = engineHistory.get(engine)
+    if (existing) return existing
+    if (engineHistory.size >= MAX_ENGINE_HISTORY) return null
+    const created: EngineHistoryEntry = { engine, failures: 0, lastReason: null, lastFailedAt: null, lastLiveAt: null }
+    engineHistory.set(engine, created)
+    return created
+  }
+  for (const engine of live) {
+    const entry = entryFor(engine)
+    if (entry) entry.lastLiveAt = at
+  }
+  for (const { engine, reason } of down) {
+    const entry = entryFor(engine)
+    if (!entry) continue
+    entry.failures += 1
+    entry.lastReason = reason
+    entry.lastFailedAt = at
+  }
+}
+
+function getEngineHistory(): EngineHistoryEntry[] {
+  return Array.from(engineHistory.values(), (entry) => ({ ...entry }))
+    .sort((a, b) => (a.engine < b.engine ? -1 : a.engine > b.engine ? 1 : 0))
+}
+
 function recordEngineHealth(unresponsive: unknown, results: SearchResult[]): SearchEngineHealth {
   const downByEngine = new Map<string, string>()
   if (Array.isArray(unresponsive)) {
@@ -3437,13 +3477,15 @@ function recordEngineHealth(unresponsive: unknown, results: SearchResult[]): Sea
   const live = Array.from(
     new Set(results.flatMap((result) => result.engines ?? []).filter((engine) => engine.length > 0))
   ).sort()
+  const observedAt = Date.now()
   searchEngineHealth = {
     live,
     down: Array.from(downByEngine, ([engine, reason]) => ({ engine, reason }))
       .sort((a, b) => (a.engine < b.engine ? -1 : a.engine > b.engine ? 1 : 0)),
-    observedAt: Date.now(),
+    observedAt,
     observedQueryCount: searchEngineHealth.observedQueryCount + 1,
   }
+  noteEngineHistory(searchEngineHealth.live, searchEngineHealth.down, observedAt)
   return searchEngineHealth
 }
 
@@ -4244,6 +4286,7 @@ app.get('/api/health', async (c) => {
       ...searchEngineHealth,
       total: searchEngineHealth.live.length + searchEngineHealth.down.length,
       coveragePct: Math.round(coverage * 100),
+      history: getEngineHistory(),
     },
     searchProviders: searchRegistry.describe(),
     llm: llmCheck.ok,
@@ -7720,6 +7763,7 @@ export const __test__ = {
   recordEngineHealth,
   engineCoverage,
   getEngineHealth: () => searchEngineHealth,
+  getEngineHistory,
   chunkText,
   cleanKnowledgeText,
   nearDuplicateLocalContent,

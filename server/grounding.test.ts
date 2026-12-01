@@ -1056,6 +1056,18 @@ describe('search engine health', () => {
     expect(engineCoverage({ live: [], down: [], observedAt: null, observedQueryCount: 0 })).toBe(1)
   })
 
+  it('keeps a cumulative failure count and the latest reason per engine', () => {
+    const before = __test__.getEngineHistory().find((entry) => entry.engine === 'ledger-engine')?.failures ?? 0
+    recordEngineHealth([['ledger-engine', 'too many requests']], [])
+    recordEngineHealth([['ledger-engine', 'access denied']], [{ title: 'a', url: 'https://a.example', snippet: '', engines: ['ledger-live'] }])
+    const history = __test__.getEngineHistory()
+    const failing = history.find((entry) => entry.engine === 'ledger-engine')!
+    expect(failing.failures).toBe(before + 2)
+    expect(failing.lastReason).toBe('access denied')
+    expect(failing.lastFailedAt).not.toBeNull()
+    expect(history.find((entry) => entry.engine === 'ledger-live')?.lastLiveAt).not.toBeNull()
+  })
+
   it('tolerates malformed unresponsive_engines payloads', () => {
     recordEngineHealth('not-an-array', [])
     expect(getEngineHealth().down).toEqual([])

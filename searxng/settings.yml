@@ -33,13 +33,18 @@ search:
   formats:
     - html
     - json
-  # One CAPTCHA darkened an engine for a full hour by default, which is why
-  # engines looked permanently dead when they were only intermittently
-  # challenged. Shorter cooldowns let a transient challenge clear sooner.
+  # The upstream default darkens an engine for up to a day after one block.
+  # A 5-10 s cooldown went too far the other way: repeated runs kept hitting
+  # engines that were rate-limiting this connection, and Google, Wikipedia and
+  # Brave stayed blocked for hours. A few minutes lets a block expire without
+  # retrying it on every query.
   suspended_times:
-    SearxEngineAccessDenied: 10
-    SearxEngineCaptcha: 5
-    SearxEngineTooManyRequests: 10
+    SearxEngineAccessDenied: 600
+    SearxEngineCaptcha: 600
+    SearxEngineTooManyRequests: 300
+    cf_SearxEngineCaptcha: 900
+    cf_SearxEngineAccessDenied: 600
+    recaptcha_SearxEngineCaptcha: 900
 
 server:
   port: 8080
