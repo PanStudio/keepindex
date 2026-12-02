@@ -403,22 +403,43 @@ export function serverVersionOf(payload: unknown): string | null {
 
 export function formatVersionReport(serverVersion: string | null): string {
   if (serverVersion === null) {
-    return `Server version: unknown\nWarning: the server predates version reporting (older than this CLI ${KEEPINDEX_VERSION}). Rebuild and restart it.\n`
+    return `Server version: unknown\nWarning: the server did not report a version; it may be older than this CLI ${KEEPINDEX_VERSION}. If it is, rebuild and restart it.\n`
   }
   const line = `Server version: ${serverVersion}\n`
   if (serverVersion === KEEPINDEX_VERSION) return line
-  const direction = compareVersions(serverVersion, KEEPINDEX_VERSION) > 0 ? 'newer' : 'older'
-  return `${line}Warning: server version ${serverVersion} differs from CLI version ${KEEPINDEX_VERSION}; the server is ${direction} than this CLI. Rebuild and restart it (for example, rebuild the Docker image after an upgrade).\n`
+  const order = compareVersions(serverVersion, KEEPINDEX_VERSION)
+  const head = `${line}Warning: server version ${serverVersion} differs from CLI version ${KEEPINDEX_VERSION}`
+  if (order !== null && order < 0) return `${head}; the server is older than this CLI. Rebuild and restart it (for example, rebuild the Docker image after an upgrade).\n`
+  if (order !== null && order > 0) return `${head}; the server is newer than this CLI. Update keepidx to match the server.\n`
+  return `${head}. Run the same release for both.\n`
 }
 
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(/[.-]/).map(Number)
-  const pb = b.split(/[.-]/).map(Number)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? 0
-    const y = pb[i] ?? 0
-    if (Number.isNaN(x) || Number.isNaN(y)) return 0
-    if (x !== y) return x - y
+/** SemVer precedence of the major.minor.patch core and prerelease; build metadata is ignored. null when either is not SemVer. */
+function compareVersions(a: string, b: string): number | null {
+  const parse = (v: string) => /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(v)
+  const ma = parse(a)
+  const mb = parse(b)
+  if (!ma || !mb) return null
+  for (let i = 1; i <= 3; i++) {
+    const d = Number(ma[i]) - Number(mb[i])
+    if (d !== 0) return d
+  }
+  const pa = ma[4]
+  const pb = mb[4]
+  if (pa === pb) return 0
+  if (pa === undefined) return 1
+  if (pb === undefined) return -1
+  const xa = pa.split('.')
+  const xb = pb.split('.')
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    if (xa[i] === undefined) return -1
+    if (xb[i] === undefined) return 1
+    const na = /^\d+$/.test(xa[i]) ? Number(xa[i]) : null
+    const nb = /^\d+$/.test(xb[i]) ? Number(xb[i]) : null
+    if (na !== null && nb !== null) { if (na !== nb) return na - nb; continue }
+    if (na !== null) return -1
+    if (nb !== null) return 1
+    if (xa[i] !== xb[i]) return xa[i] < xb[i] ? -1 : 1
   }
   return 0
 }

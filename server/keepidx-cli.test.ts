@@ -166,9 +166,30 @@ describe('keepidx status output', () => {
     expect(out).toContain(`Warning: server version 0.0.1 differs from CLI version ${KEEPINDEX_VERSION}; the server is older than this CLI. Rebuild and restart it`)
   })
 
-  test('status warns when the server version is missing', async () => {
+  test('status warns when the server version is missing without claiming why', async () => {
     const out = await statusWith(HEALTH_PAYLOAD)
-    expect(out).toContain('Warning: the server predates version reporting (older than this CLI')
+    expect(out).toContain('Server version: unknown')
+    expect(out).toContain(`Warning: the server did not report a version; it may be older than this CLI ${KEEPINDEX_VERSION}.`)
+    expect(out).not.toContain('predates')
+  })
+
+  test('status tells the user to update the CLI when the server is newer', async () => {
+    const out = await statusWith({ ...HEALTH_PAYLOAD, version: '99.0.0' })
+    expect(out).toContain('the server is newer than this CLI. Update keepidx to match the server.')
+    expect(out).not.toContain('Rebuild')
+  })
+
+  test('status orders versions by SemVer precedence', async () => {
+    const [maj, min, pat] = KEEPINDEX_VERSION.split('.').map(Number)
+    const pre = await statusWith({ ...HEALTH_PAYLOAD, version: `${KEEPINDEX_VERSION}-1` })
+    expect(pre).toContain('the server is older than this CLI')
+    const build = await statusWith({ ...HEALTH_PAYLOAD, version: `${KEEPINDEX_VERSION}+build.7` })
+    expect(build).not.toMatch(/older|newer/)
+    expect(build).toContain('Run the same release for both.')
+    const nextPatch = await statusWith({ ...HEALTH_PAYLOAD, version: `${maj}.${min}.${pat + 1}` })
+    expect(nextPatch).toContain('newer')
+    const junk = await statusWith({ ...HEALTH_PAYLOAD, version: 'dev' })
+    expect(junk).not.toMatch(/older|newer/)
   })
 
   test('status --json includes version fields', async () => {
