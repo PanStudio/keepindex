@@ -613,3 +613,31 @@ describe('SearchProviderRegistry caller abort before the deadline', () => {
     expect(failure && !failure.ok && failure.kind).toBe('aborted')
   })
 })
+
+describe('SearchProviderRegistry request deadline across queued providers', () => {
+  test('three hung providers at concurrency 2 end near one deadline, not two', async () => {
+    const calls: string[] = []
+    const hung = (id: string) => createMockProvider({
+      id,
+      onSearch: (request) => {
+        calls.push(id)
+        return new Promise<ProviderOutcome>((resolve) => {
+          request.signal?.addEventListener('abort', () => resolve({
+            ok: false, provider: id, kind: 'aborted', retryable: false, retryAfterMs: null,
+            status: null, detail: 'request aborted', attempts: 1, latencyMs: 0,
+          }), { once: true })
+        })
+      },
+    })
+    const registry = new SearchProviderRegistry([hung('a'), hung('b'), hung('c')], createEmptyProviderStore())
+    const startedAt = Date.now()
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 150 })
+    const elapsed = Date.now() - startedAt
+    expect(elapsed).toBeLessThan(150 * 1.3)
+    expect(outcome.outcomes).toHaveLength(3)
+    expect(outcome.outcomes.every((o) => !o.ok && o.kind === 'timeout')).toBe(true)
+    const queued = outcome.outcomes[2]
+    expect(queued && !queued.ok && queued.attempts).toBe(0)
+    expect(calls).toEqual(['a', 'b'])
+  })
+})

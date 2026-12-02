@@ -441,6 +441,9 @@ export class SearchProviderRegistry {
     request: SearchRequest,
     options?: { providerIds?: string[]; allowBillable?: boolean }
   ): Promise<{ outcomes: ProviderOutcome[]; results: NormalizedResult[] }> {
+    // One clock for the whole request: a provider waiting for a concurrency
+    // slot spends the same budget as the ones already running.
+    const requestDeadlineAt = this.context.now() + request.deadlineMs
     const plan = this.plan(request)
     let candidates = plan.providers
 
@@ -553,14 +556,14 @@ export class SearchProviderRegistry {
       const overallStart = this.context.now()
       let totalAttempts = 0
       let lastOutcome: ProviderOutcome | null = null
+      let lastAttemptBudgetMs = 0
 
       for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-        totalAttempts++
         const attemptStart = this.context.now()
-        const elapsedSoFar = attemptStart - overallStart
-        if (elapsedSoFar >= providerRequest.deadlineMs) {
-          break
-        }
+        const remainingMs = requestDeadlineAt - attemptStart
+        if (remainingMs <= 0) break
+        totalAttempts++
+        lastAttemptBudgetMs = remainingMs
 
         // Record usage on every attempt
         recordProviderUsage(this.store, provider.identity.id, estimate, attemptStart)
@@ -569,7 +572,6 @@ export class SearchProviderRegistry {
         // A provider that never answers (a blackholed host leaves the connect in
         // SYN-SENT) must not outlive the request deadline: each attempt gets the
         // remaining budget on its signal, not only between attempts.
-        const remainingMs = Math.max(1, providerRequest.deadlineMs - elapsedSoFar)
         const deadline = new AbortController()
         const deadlineTimer = setTimeout(() => deadline.abort(new DOMException('deadline', 'TimeoutError')), remainingMs)
         const attemptSignal = providerRequest.signal
@@ -634,8 +636,7 @@ export class SearchProviderRegistry {
         }
 
         const retryAfterMs = outcome.retryAfterMs ?? Math.min(5000, this.retryBaseMs * 2 ** attempt)
-        const currentElapsed = this.context.now() - overallStart
-        if (currentElapsed + retryAfterMs >= providerRequest.deadlineMs) {
+        if (this.context.now() + retryAfterMs >= requestDeadlineAt) {
           break
         }
 
@@ -647,9 +648,14 @@ export class SearchProviderRegistry {
       }
 
       if (lastOutcome && !lastOutcome.ok) {
+        // An attempt the shared request clock cut to under half the deadline says
+        // nothing fair about the provider's health: keep the count.
+        const cutShort = lastOutcome.kind === 'timeout' && lastAttemptBudgetMs < providerRequest.deadlineMs / 2
         // A timeout is the signature of an unreachable host (a blackholed connect
         // never refuses), so it trips the breaker like a refused connection.
-        if (lastOutcome.kind === 'throttled' || lastOutcome.kind === 'unavailable' || lastOutcome.kind === 'timeout') {
+        if (cutShort) {
+          // Neither reset nor increment.
+        } else if (lastOutcome.kind === 'throttled' || lastOutcome.kind === 'unavailable' || lastOutcome.kind === 'timeout') {
           cb.consecutiveFailures++
           if (cb.consecutiveFailures >= 3) {
             cb.openUntil = this.context.now() + this.circuitCooldownMs
@@ -671,10 +677,13 @@ export class SearchProviderRegistry {
         ok: false,
         provider: provider.identity.id,
         kind: 'timeout',
-        retryable: true,
+        retryable: false,
         retryAfterMs: null,
         status: null,
-        detail: `Request deadline exceeded for ${provider.identity.id}`,
+        // Never called (or no time left for a retry): no usage, no breaker change.
+        detail: totalAttempts === 0
+          ? `${provider.identity.label || provider.identity.id} was not started before the request deadline`
+          : `Request deadline exceeded for ${provider.identity.id}`,
         attempts: totalAttempts,
         latencyMs: this.context.now() - overallStart,
       }
