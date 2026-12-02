@@ -65,13 +65,29 @@ describe('KeepIndex MCP server', () => {
     expect((await call(server, 'keepindex_read', { id: 'kix_unknown' })).result.isError).toBe(true)
   })
 
-  it('numbers read lines and does not count the empty line after a final newline', async () => {
+  it('keeps a range that really ends on an empty line', async () => {
     const fetchImpl = (async (input: RequestInfo | URL) => {
       const url = new URL(String(input instanceof Request ? input.url : input))
       if (url.pathname === '/api/search') {
-        return Response.json({ results: url.searchParams.get('target') === 'files' ? [{ kind: 'file', title: 'rota.txt', url: '', snippet: 'Week 50', score: 1, filePath: '/x/rota.txt', fileName: 'rota.txt', startLine: 1, endLine: 4 }] : [] })
+        return Response.json({ results: url.searchParams.get('target') === 'files' ? [{ kind: 'file', title: 'gap.md', url: '', snippet: 'Title', score: 1, filePath: '/x/gap.md', fileName: 'gap.md', startLine: 1, endLine: 2 }] : [] })
       }
-      if (url.pathname === '/api/knowledge/file') return Response.json({ fileName: 'rota.txt', startLine: 1, endLine: 4, totalLines: 4, content: 'Rota\n\nWeek 50: Tomas\n' })
+      if (url.pathname === '/api/knowledge/file') return Response.json({ fileName: 'gap.md', startLine: 1, endLine: 2, totalLines: 2, content: 'Title\n' })
+      return Response.json({}, { status: 404 })
+    }) as typeof fetch
+    const server = createMcpServer({ appUrl: 'http://127.0.0.1:5273', fetch: fetchImpl, version: 'test' })
+    const found = await call(server, 'keepindex_search', { query: 'title' })
+    const text = (await call(server, 'keepindex_read', { id: found.result.structuredContent.hits[0].id })).result.content[0]!.text
+    expect(text).toContain('gap.md lines 1-2 of 2')
+    expect(text).toContain('2 | ')
+  })
+
+  it('numbers read lines for citation', async () => {
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input instanceof Request ? input.url : input))
+      if (url.pathname === '/api/search') {
+        return Response.json({ results: url.searchParams.get('target') === 'files' ? [{ kind: 'file', title: 'rota.txt', url: '', snippet: 'Week 50', score: 1, filePath: '/x/rota.txt', fileName: 'rota.txt', startLine: 1, endLine: 3 }] : [] })
+      }
+      if (url.pathname === '/api/knowledge/file') return Response.json({ fileName: 'rota.txt', startLine: 1, endLine: 3, totalLines: 3, content: 'Rota\n\nWeek 50: Tomas' })
       return Response.json({}, { status: 404 })
     }) as typeof fetch
     const server = createMcpServer({ appUrl: 'http://127.0.0.1:5273', fetch: fetchImpl, version: 'test' })

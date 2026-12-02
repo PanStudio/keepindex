@@ -217,10 +217,8 @@ export function createMcpServer(options: McpServerOptions) {
     const file = await api<{ fileName?: string; startLine?: number; endLine?: number; totalLines?: number; content?: string }>(`/api/knowledge/file?${params}`)
     const first = file.startLine ?? startLine
     const body = (file.content ?? '').split('\n')
-    let last = file.endLine ?? first + body.length - 1
-    let total = file.totalLines ?? last
-    // A file ending in a newline reports one empty phantom line; it is not citable.
-    if (body.length > 1 && body.at(-1) === '' && last === total) { body.pop(); last -= 1; total -= 1 }
+    const last = file.endLine ?? first + body.length - 1
+    const total = file.totalLines ?? last
     const width = String(last).length
     const numbered = body.map((line, index) => `${String(first + index).padStart(width, ' ')} | ${line}`).join('\n')
     const header = `${file.fileName ?? 'file'} lines ${first}-${last} of ${total} (cite as ${file.fileName ?? 'file'}:<line>)`

@@ -147,13 +147,24 @@ export function cleanKnowledgeText(text: string, fileName = ''): string {
   return lines.join('\n')
 }
 
+/** Lines as an editor numbers them: a final newline ends the last line, it does not start a new one. */
+export function editorLines(text: string): string[] {
+  const lines = text.split('\n')
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+  return lines
+}
+
 export function chunkText(
   text: string,
   targetSize = 900,
   overlap = 140,
   fileName = ''
 ): Array<{ content: string; startLine: number; endLine: number }> {
-  const lines = cleanKnowledgeText(text.replace(/\r\n?/g, '\n'), fileName).split('\n')
+  const normalized = text.replace(/\r\n?/g, '\n')
+  // Cleaning can blank a real last line (HTML tags), so whether a phantom line exists is a property of the source text.
+  const lines = cleanKnowledgeText(normalized, fileName).split('\n')
+  // The traversal (and so every chunk's content and hash) is unchanged; only the reported end is clamped to the last line an editor shows.
+  const lastLine = normalized.endsWith('\n') && lines.length > 1 && lines[lines.length - 1] === '' ? lines.length - 1 : lines.length
   const chunks: Array<{ content: string; startLine: number; endLine: number }> = []
   let start = 0
 
@@ -172,7 +183,7 @@ export function chunkText(
     if (end === start) end += 1
     const content = lines.slice(start, end).join('\n').trimEnd()
     if (content.trim()) {
-      chunks.push({ content, startLine: start + 1, endLine: end })
+      chunks.push({ content, startLine: start + 1, endLine: Math.min(end, lastLine) })
     }
     if (end >= lines.length) break
 

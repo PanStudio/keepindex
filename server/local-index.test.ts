@@ -8,6 +8,7 @@ import {
   LocalIndexStore,
   boundedEditDistance,
   chunkText,
+  editorLines,
   indexDirectory,
   refreshResource,
   tokenizeSearchTerms,
@@ -281,5 +282,30 @@ describe('chunking and tokenization', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('editor line numbering', () => {
+  it('does not count the empty line after a final newline', () => {
+    expect(editorLines('a\nb\n')).toEqual(['a', 'b'])
+    expect(editorLines('a\nb')).toEqual(['a', 'b'])
+    expect(editorLines('a\n\n')).toEqual(['a', ''])
+    expect(editorLines('')).toEqual([''])
+  })
+
+  it('ends the last chunk on the last line an editor shows', () => {
+    const text = '# Heron\n\nHeron listens on port 8421.\nIt caches for 90 seconds.\n'
+    const chunks = chunkText(text)
+    expect(chunks.at(-1)!.endLine).toBe(4)
+    expect(chunkText(text.slice(0, -1)).at(-1)).toEqual(chunks.at(-1)!)
+    expect(chunkText('<p>Kept</p>\n<br>', 500, 0, 'a.html').at(-1)!.endLine).toBe(2)
+    expect(chunkText('<p>Kept</p>\n<br>\n', 500, 0, 'a.html').at(-1)!.endLine).toBe(2)
+  })
+
+  it('keeps the same chunks and content when only the end coordinate changes', () => {
+    const text = `${'a'.repeat(600)}\n${'b'.repeat(600)}\n`
+    const chunks = chunkText(text, 1100, 180)
+    expect(chunks.map((chunk) => chunk.content)).toEqual(['a'.repeat(600) + '\n' + 'b'.repeat(600), 'b'.repeat(600)])
+    expect(chunks.map((chunk) => [chunk.startLine, chunk.endLine])).toEqual([[1, 2], [2, 2]])
   })
 })

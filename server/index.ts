@@ -72,6 +72,7 @@ import {
   boundedEditDistance,
   chunkText,
   cleanKnowledgeText,
+  editorLines,
   indexDirectory,
   isObsidianRoot,
   prepareChunkForScoring,
@@ -5068,7 +5069,7 @@ app.get('/api/knowledge/file', async (c) => {
       return c.json({ error: 'Target text file exceeds the live preview limit' }, 413)
     }
     const content = await readFile(resolved.path, 'utf-8')
-    const lines = content.split('\n')
+    const lines = editorLines(content)
     const requestedStart = parseInt(c.req.query('startLine') ?? '1', 10) || 1
     const startLine = Math.min(lines.length, Math.max(1, requestedStart))
     const requestedEnd = parseInt(c.req.query('endLine') ?? `${startLine + 199}`, 10) || startLine + 199
