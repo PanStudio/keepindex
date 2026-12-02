@@ -65,6 +65,25 @@ describe('KeepIndex MCP server', () => {
     expect((await call(server, 'keepindex_read', { id: 'kix_unknown' })).result.isError).toBe(true)
   })
 
+  it('numbers read lines and does not count the empty line after a final newline', async () => {
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input instanceof Request ? input.url : input))
+      if (url.pathname === '/api/search') {
+        return Response.json({ results: url.searchParams.get('target') === 'files' ? [{ kind: 'file', title: 'rota.txt', url: '', snippet: 'Week 50', score: 1, filePath: '/x/rota.txt', fileName: 'rota.txt', startLine: 1, endLine: 4 }] : [] })
+      }
+      if (url.pathname === '/api/knowledge/file') return Response.json({ fileName: 'rota.txt', startLine: 1, endLine: 4, totalLines: 4, content: 'Rota\n\nWeek 50: Tomas\n' })
+      return Response.json({}, { status: 404 })
+    }) as typeof fetch
+    const server = createMcpServer({ appUrl: 'http://127.0.0.1:5273', fetch: fetchImpl, version: 'test' })
+    const found = await call(server, 'keepindex_search', { query: 'week 50' })
+    const read = await call(server, 'keepindex_read', { id: found.result.structuredContent.hits[0].id })
+    const text = read.result.content[0]!.text
+    expect(text).toContain('rota.txt lines 1-3 of 3')
+    expect(text).toContain('3 | Week 50: Tomas')
+    expect(text).not.toContain('4 |')
+    expect(read.result.structuredContent).toMatchObject({ startLine: 1, endLine: 3, totalLines: 3 })
+  })
+
   it('returns a web hit as a URL without fetching it, and reads saved passages', async () => {
     const { server, calls } = fakeApp()
     const web = await call(server, 'keepindex_search', { query: 'page', sources: ['web'] })

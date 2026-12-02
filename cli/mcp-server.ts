@@ -215,8 +215,16 @@ export function createMcpServer(options: McpServerOptions) {
     const endLine = boundedInt(args.endLine, Math.max(hit.endLine, startLine), startLine, startLine + READ_LINES - 1)
     const params = new URLSearchParams({ path: hit.filePath, startLine: String(startLine), endLine: String(endLine) })
     const file = await api<{ fileName?: string; startLine?: number; endLine?: number; totalLines?: number; content?: string }>(`/api/knowledge/file?${params}`)
-    const header = `${file.fileName ?? 'file'} lines ${file.startLine}-${file.endLine} of ${file.totalLines}`
-    return textResult(`${header}\n\n${file.content ?? ''}`, { kind: 'local', fileName: file.fileName, startLine: file.startLine, endLine: file.endLine, totalLines: file.totalLines })
+    const first = file.startLine ?? startLine
+    const body = (file.content ?? '').split('\n')
+    let last = file.endLine ?? first + body.length - 1
+    let total = file.totalLines ?? last
+    // A file ending in a newline reports one empty phantom line; it is not citable.
+    if (body.length > 1 && body.at(-1) === '' && last === total) { body.pop(); last -= 1; total -= 1 }
+    const width = String(last).length
+    const numbered = body.map((line, index) => `${String(first + index).padStart(width, ' ')} | ${line}`).join('\n')
+    const header = `${file.fileName ?? 'file'} lines ${first}-${last} of ${total} (cite as ${file.fileName ?? 'file'}:<line>)`
+    return textResult(`${header}\n\n${numbered}`, { kind: 'local', fileName: file.fileName, startLine: first, endLine: last, totalLines: total })
   }
 
   async function recall(args: Record<string, unknown>): Promise<ToolResult> {
