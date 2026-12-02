@@ -606,7 +606,7 @@ export function readDotEnvEntries(cwd: string): Map<string, string> {
     const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line)
     if (!match?.[1]) continue
     let value = (match[2] ?? '').trim()
-    const quoted = /^(['"])(.*)\1$/.exec(value)
+    const quoted = /^(['"])(.*?)\1(?:\s+#.*)?$/.exec(value)
     value = quoted ? (quoted[2] ?? '') : value.replace(/\s+#.*$/, '')
     entries.set(match[1], value)
   }

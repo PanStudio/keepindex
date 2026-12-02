@@ -470,7 +470,7 @@ describe('keepidx doctor endpoint sources', () => {
     const { join } = await import('node:path')
     const dir = mkdtempSync(join(tmpdir(), 'keepidx-doctor-'))
     try {
-      writeFileSync(join(dir, '.env'), 'LLM_URL=http://127.0.0.1:9999\n')
+      writeFileSync(join(dir, '.env'), 'LLM_URL=http://127.0.0.1:9999\nSEARXNG_URL="http://127.0.0.1:8877" # local\n')
       const out = await doctorIn(dir, ['doctor', '--url', 'http://localhost:9000'], {
         LLM_URL: 'http://127.0.0.1:9999',
         SEARXNG_URL: 'http://127.0.0.1:8899',
@@ -484,6 +484,8 @@ describe('keepidx doctor endpoint sources', () => {
       const overridden = await doctorIn(dir, ['doctor'], { LLM_URL: 'http://127.0.0.1:7777' })
       expect(overridden).toContain('Inference URL: http://127.0.0.1:7777 [source: process environment (LLM_URL)]')
       expect(overridden).not.toContain('9999')
+      const quoted = await doctorIn(dir, ['doctor'], { SEARXNG_URL: 'http://127.0.0.1:8877' })
+      expect(quoted).toContain('SearXNG URL: http://127.0.0.1:8877 [source: .env file in working directory (SEARXNG_URL)]')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
