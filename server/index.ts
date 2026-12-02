@@ -135,6 +135,7 @@ import {
 import { hydratePublicSources } from './source-hydration'
 import { createLibraryService, type RecallCandidate } from './library'
 import { registerLibraryRoutes, type LocalExcerptState } from './library-routes'
+import { KEEPINDEX_VERSION } from '../shared/version'
 
 const app = new Hono()
 
@@ -4337,6 +4338,7 @@ app.get('/api/health', async (c) => {
 
   return c.json({
     status: reasons.length === 0 ? 'ok' : 'degraded',
+    version: KEEPINDEX_VERSION,
     degradedReasons: reasons,
     healthScore,
     retrievalProviders: {

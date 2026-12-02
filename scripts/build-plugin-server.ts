@@ -23,6 +23,7 @@ export const PLUGIN_SERVER_SOURCES = [
   'cli/index.ts',
   'server/inference-endpoint-policy.ts',
   'server/local-service-policy.ts',
+  'shared/version.ts',
 ]
 
 export function pluginServerSourceDigest(root: string): string {
