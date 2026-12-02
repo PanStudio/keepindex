@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { open, readdir, realpath } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
+import { editorLines } from './local-index'
 import { projectReleaseSubject, tokenizeQuery } from './retrieval'
 
 export type ProjectRoot = { id: string; path: string; label: string }
@@ -61,7 +62,7 @@ export async function readCurrentProjectEvidence(query: string, roots: readonly 
             if (!metadata.isFile() || metadata.size > 4 * 1024 * 1024) continue
             const buffer = Buffer.alloc(32 * 1024)
             const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
-            const lines = buffer.subarray(0, bytesRead).toString('utf8').split('\n')
+            const lines = editorLines(buffer.subarray(0, bytesRead).toString('utf8'))
             // Preserve the document's lead and current release section in order.
             // Never score random installer/code fragments as release notes.
             const lead = fileName === 'README.md' ? Math.max(0, lines.findIndex((line) => /^#{1,2}\s|^[A-Z][a-z]+.*\bis\b/.test(line))) : 0
