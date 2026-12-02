@@ -212,7 +212,9 @@ Each search engine implements the `SearchProvider` interface (`server/providers/
 Providers map HTTP and network conditions into typed failure kinds: `missing-credentials`, `invalid-credentials`, `quota-exhausted`, `budget-exceeded`, `unsupported-option`, `throttled`, `timeout`, `malformed-response`, `unavailable`, and `aborted`.
 
 The registry enforces operational resilience:
-* **Circuit Breaker**: three consecutive `throttled` or `unavailable` outcomes trip a circuit breaker, placing the provider in cooldown for 60 seconds.
+* **Deadlines**: each search request has one deadline (`deadlineMs`) on a single clock shared by every provider, including those queued behind the concurrency limit. Each attempt's signal aborts when the remaining budget runs out, so an adapter that never answers or ignores its signal still settles as `timeout`. A provider not started before the deadline fails as `timeout` with `attempts: 0` and no usage or breaker change.
+* **Circuit Breaker**: three consecutive `throttled`, `unavailable` or `timeout` outcomes trip a circuit breaker, placing the provider in cooldown for 60 seconds. A cut-short attempt (a `timeout` whose budget was under half the provider's `deadlineMs`) neither resets nor increments the count; neither does a caller abort (`aborted`). Other failures reset it, as does success.
+* **Connection Checks**: `check()` is bounded by `checkTimeoutMs` (default 5 s), after which it reports `timeout`. The Brave, GitHub and SearXNG adapters also cap their check fetches at 2.5 s (`AbortSignal.timeout(2500)`).
 * **Retries**: retryable failures back off exponentially up to `KEEPINDEX_SEARCH_MAX_RETRIES` (default 2), respecting upstream `Retry-After` headers.
 * **Budget Limits**: user-configured `requestsPerDay` and `monthlySpendUsd` limits are evaluated before dispatch. Requests that would exceed budget are refused immediately with `budget-exceeded`.
 * **LRU Response Caching**: successful results are cached in-memory for 10 minutes (keyed by provider ID, store revision, and normalized query parameters).
