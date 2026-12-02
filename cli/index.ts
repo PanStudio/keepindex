@@ -397,6 +397,32 @@ export function formatPlainStatus(status: KeepIndexStatus): string {
   ].join('\n') + '\n'
 }
 
+export function serverVersionOf(payload: unknown): string | null {
+  return isRecord(payload) && typeof payload.version === 'string' && payload.version ? payload.version : null
+}
+
+export function formatVersionReport(serverVersion: string | null): string {
+  if (serverVersion === null) {
+    return `Server version: unknown\nWarning: the server predates version reporting (older than this CLI ${KEEPINDEX_VERSION}). Rebuild and restart it.\n`
+  }
+  const line = `Server version: ${serverVersion}\n`
+  if (serverVersion === KEEPINDEX_VERSION) return line
+  const direction = compareVersions(serverVersion, KEEPINDEX_VERSION) > 0 ? 'newer' : 'older'
+  return `${line}Warning: server version ${serverVersion} differs from CLI version ${KEEPINDEX_VERSION}; the server is ${direction} than this CLI. Rebuild and restart it (for example, rebuild the Docker image after an upgrade).\n`
+}
+
+function compareVersions(a: string, b: string): number {
+  const pa = a.split(/[.-]/).map(Number)
+  const pb = b.split(/[.-]/).map(Number)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? 0
+    const y = pb[i] ?? 0
+    if (Number.isNaN(x) || Number.isNaN(y)) return 0
+    if (x !== y) return x - y
+  }
+  return 0
+}
+
 function appendEndpoint(base: string, pathname: string): string {
   return `${base.replace(/\/+$/, '')}/${pathname.replace(/^\/+/, '')}`
 }
@@ -865,8 +891,14 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
         }
         return 1
       }
-      const status = shapeHealthStatus(await response.json(), appUrl)
-      writeOut(parsed.json ? `${JSON.stringify(status)}\n` : formatPlainStatus(status))
+      const payload: unknown = await response.json()
+      const status = shapeHealthStatus(payload, appUrl)
+      const serverVersion = serverVersionOf(payload)
+      if (parsed.json) {
+        writeOut(`${JSON.stringify({ ...status, serverVersion, cliVersion: KEEPINDEX_VERSION, versionMismatch: serverVersion !== KEEPINDEX_VERSION })}\n`)
+      } else {
+        writeOut(formatPlainStatus(status) + formatVersionReport(serverVersion))
+      }
       return 0
     } catch {
       if (parsed.json) {

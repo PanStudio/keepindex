@@ -133,8 +133,49 @@ describe('keepidx status output', () => {
     expect(code).toBe(0)
     expect(requestedUrl).toBe('http://localhost:7000/api/health')
     expect(output.stderr()).toBe('')
-    expect(JSON.parse(output.stdout())).toEqual(shapeHealthStatus(HEALTH_PAYLOAD, 'http://localhost:7000'))
+    expect(JSON.parse(output.stdout())).toEqual({
+      ...shapeHealthStatus(HEALTH_PAYLOAD, 'http://localhost:7000'),
+      serverVersion: null,
+      cliVersion: KEEPINDEX_VERSION,
+      versionMismatch: true,
+    })
     expect(output.stdout().split('\n')).toHaveLength(2)
+  })
+
+  async function statusWith(payload: unknown, args: string[] = ['status']) {
+    const output = outputHarness()
+    const code = await runCli(args, {
+      env: {},
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      fetch: async () => Response.json(payload),
+    })
+    expect(code).toBe(0)
+    return output.stdout()
+  }
+
+  test('status reports a matching server version without a warning', async () => {
+    const out = await statusWith({ ...HEALTH_PAYLOAD, version: KEEPINDEX_VERSION })
+    expect(out).toContain(`Server version: ${KEEPINDEX_VERSION}\n`)
+    expect(out).not.toContain('Warning')
+  })
+
+  test('status warns when the server version differs', async () => {
+    const out = await statusWith({ ...HEALTH_PAYLOAD, version: '0.0.1' })
+    expect(out).toContain('Server version: 0.0.1')
+    expect(out).toContain(`Warning: server version 0.0.1 differs from CLI version ${KEEPINDEX_VERSION}; the server is older than this CLI. Rebuild and restart it`)
+  })
+
+  test('status warns when the server version is missing', async () => {
+    const out = await statusWith(HEALTH_PAYLOAD)
+    expect(out).toContain('Warning: the server predates version reporting (older than this CLI')
+  })
+
+  test('status --json includes version fields', async () => {
+    const same = JSON.parse(await statusWith({ ...HEALTH_PAYLOAD, version: KEEPINDEX_VERSION }, ['status', '--json']))
+    expect(same).toMatchObject({ serverVersion: KEEPINDEX_VERSION, cliVersion: KEEPINDEX_VERSION, versionMismatch: false, status: 'degraded' })
+    const diff = JSON.parse(await statusWith({ ...HEALTH_PAYLOAD, version: '9.9.9' }, ['status', '--json']))
+    expect(diff).toMatchObject({ serverVersion: '9.9.9', versionMismatch: true })
   })
 
   test('status failures are concise and return a failure exit code', async () => {
