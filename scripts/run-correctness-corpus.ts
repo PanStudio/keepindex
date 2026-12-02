@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CORRECTNESS_CORPUS, type CorrectnessCorpusCase } from '../server/correctness-corpus'
 import { streamFailure } from './corpus-stream-error'
+import { recordFetchFailure } from './corpus-record-error'
 import {
   gradeAnswer,
   gradeRetrieval,
@@ -158,7 +159,7 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
   }
 
   const recordResponse = await fetch(`${baseUrl}/api/queries/${encodeURIComponent(requestId)}`)
-  if (!recordResponse.ok) throw new Error(`${entry.id}: query record HTTP ${recordResponse.status}${streamError ? ` (server: ${streamError})` : ''}`)
+  if (!recordResponse.ok) throw new Error(recordFetchFailure(entry.id, recordResponse.status, streamError))
   const payload = await recordResponse.json() as { record: QueryRecord }
   const record = payload.record
   const pack = toCorpusPack(record.sourcePack)
