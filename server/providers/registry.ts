@@ -582,7 +582,7 @@ export class SearchProviderRegistry {
         if (attemptSignal.aborted) release()
         else attemptSignal.addEventListener('abort', release, { once: true })
         const settled = await Promise.race([
-          provider.search({ ...providerRequest, signal: attemptSignal }, config, this.context).catch(() => null),
+          Promise.resolve().then(() => provider.search({ ...providerRequest, signal: attemptSignal }, config, this.context)).catch(() => null),
           abortedAttempt,
         ])
         clearTimeout(deadlineTimer)
