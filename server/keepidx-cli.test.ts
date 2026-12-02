@@ -449,6 +449,47 @@ describe('keepidx command behavior', () => {
   })
 })
 
+describe('keepidx doctor endpoint sources', () => {
+  async function doctorIn(cwd: string, argv: string[], env: Record<string, string>) {
+    const output = outputHarness()
+    await runCli(argv, {
+      env,
+      cwd,
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      commandVersion: () => ({ ok: true, detail: 'available' }),
+      probePort: async () => 'available',
+      probeUrl: async () => false,
+    })
+    return output.stdout()
+  }
+
+  test('reports flag, environment, dotenv file, and default origins without values', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'keepidx-doctor-'))
+    try {
+      writeFileSync(join(dir, '.env'), 'LLM_URL=http://127.0.0.1:9999\n')
+      const out = await doctorIn(dir, ['doctor', '--url', 'http://localhost:9000'], {
+        LLM_URL: 'http://127.0.0.1:9999',
+        SEARXNG_URL: 'http://127.0.0.1:8899',
+      })
+      expect(out).toContain('KeepIndex URL: http://localhost:9000 [source: --url flag]')
+      expect(out).toContain('Inference URL: http://127.0.0.1:9999 [source: .env file in working directory (LLM_URL)]')
+      expect(out).toContain('SearXNG URL: http://127.0.0.1:8899 [source: process environment (SEARXNG_URL)]')
+      const bare = await doctorIn(dir, ['doctor'], {})
+      expect(bare).toContain('KeepIndex URL: http://localhost:5173 [source: built-in default]')
+      expect(bare).toContain('SearXNG URL: http://127.0.0.1:8888 [source: built-in default]')
+      const overridden = await doctorIn(dir, ['doctor'], { LLM_URL: 'http://127.0.0.1:7777' })
+      expect(overridden).toContain('Inference URL: http://127.0.0.1:7777 [source: process environment (LLM_URL)]')
+      expect(overridden).not.toContain('9999')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('keepidx version', () => {
   test('matches the package version', async () => {
     const pkg = await Bun.file(new URL('../package.json', import.meta.url)).json() as { version: string }

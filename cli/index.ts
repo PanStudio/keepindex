@@ -1,6 +1,6 @@
 import { isLoopbackHostname, requireLocalSearchEndpoint } from '../server/local-service-policy'
 import { spawn, spawnSync } from 'node:child_process'
-import { accessSync, constants, existsSync, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, extname, parse as parsePath, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -597,6 +597,35 @@ async function defaultOpenUrl(url: string, platform: NodeJS.Platform): Promise<b
   return false
 }
 
+/** Assignments in the cwd .env, used only to compare against the effective value; never printed. */
+export function readDotEnvEntries(cwd: string): Map<string, string> {
+  const entries = new Map<string, string>()
+  let text: string
+  try { text = readFileSync(resolve(cwd, '.env'), 'utf8') } catch { return entries }
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line)
+    if (!match?.[1]) continue
+    let value = (match[2] ?? '').trim()
+    const quoted = /^(['"])(.*)\1$/.exec(value)
+    value = quoted ? (quoted[2] ?? '') : value.replace(/\s+#.*$/, '')
+    entries.set(match[1], value)
+  }
+  return entries
+}
+
+export function describeSource(
+  env: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+  dotEnv: ReadonlyMap<string, string>,
+  flag?: string,
+): string {
+  if (flag !== undefined) return '--url flag'
+  const name = names.find((n) => env[n]?.trim())
+  if (!name) return 'built-in default'
+  // A shell export overrides .env in bun, so .env is the source only when its value is the effective one.
+  return dotEnv.get(name)?.trim() === env[name]?.trim() ? `.env file in working directory (${name})` : `process environment (${name})`
+}
+
 type DoctorLevel = 'ok' | 'warn' | 'fail'
 type DoctorCheck = { level: DoctorLevel; label: string; detail: string }
 
@@ -635,19 +664,21 @@ async function runDoctor(
     detail: compose.ok ? (compose.detail ?? 'available') : 'docker compose plugin not found',
   })
 
+  const dotEnv = readDotEnvEntries(cwd)
+  const src = (names: readonly string[], flag?: string) => ` [source: ${describeSource(env, names, dotEnv, flag)}]`
   let appUrl: string | null = null
   let searxngUrl: string | null = null
   let llmUrl: string | null = null
   let inferenceAdapter: InferenceAdapter | null = null
   try {
     appUrl = resolveKeepIndexUrl(parsed.url, env)
-    checks.push({ level: 'ok', label: 'KeepIndex URL', detail: safeUrlForDisplay(appUrl) })
+    checks.push({ level: 'ok', label: 'KeepIndex URL', detail: safeUrlForDisplay(appUrl) + src(['KEEPINDEX_URL'], parsed.url) })
   } catch {
     checks.push({ level: 'fail', label: 'KeepIndex URL', detail: 'invalid local HTTP(S) endpoint' })
   }
   try {
     searxngUrl = requireLocalSearchEndpoint(resolveProviderUrl(env, 'SEARXNG_URL'))
-    checks.push({ level: 'ok', label: 'SearXNG URL', detail: safeUrlForDisplay(searxngUrl) })
+    checks.push({ level: 'ok', label: 'SearXNG URL', detail: safeUrlForDisplay(searxngUrl) + src(['SEARXNG_URL']) })
   } catch {
     checks.push({ level: 'fail', label: 'SearXNG URL', detail: 'invalid HTTP(S) endpoint' })
   }
@@ -674,7 +705,7 @@ async function runDoctor(
       })
       llmUrl = null
     } else {
-      checks.push({ level: 'ok', label: 'Inference URL', detail: safeUrlForDisplay(llmUrl) })
+      checks.push({ level: 'ok', label: 'Inference URL', detail: safeUrlForDisplay(llmUrl) + src(['LLM_URL']) })
     }
   } catch {
     checks.push({ level: 'fail', label: 'Inference URL', detail: 'invalid HTTP(S) inference endpoint' })
