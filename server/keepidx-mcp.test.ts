@@ -232,6 +232,19 @@ describe('keepindex_status server version', () => {
     expect(result.structuredContent.versionWarning).toContain('differs')
   })
 
+  it('lists every degradedReasons message from the health route', async () => {
+    const result = await statusWith({
+      status: 'degraded',
+      degradedReasons: [
+        { code: 'a', message: 'Only 40% of engines answered.' },
+        { code: 'b', message: 'Model gateway is slow.' },
+      ],
+    })
+    expect(result.content[0].text).toContain('- Only 40% of engines answered.')
+    expect(result.content[0].text).toContain('- Model gateway is slow.')
+    expect(result.structuredContent.reasons).toEqual(['Only 40% of engines answered.', 'Model gateway is slow.'])
+  })
+
   it('warns when /api/health reports no version', async () => {
     const result = await statusWith({})
     expect(result.content[0].text).toContain('Server version: unknown')
