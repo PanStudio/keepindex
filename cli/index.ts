@@ -692,8 +692,9 @@ async function runDoctor(
 
   type EndpointEntry = { label: string; base: string; probes: string[]; headers?: Record<string, string>; redirect?: RequestInit['redirect']; timeoutMs?: number }
   const endpoints: EndpointEntry[] = []
-  // /api/health itself waits up to 2.5s on each unreachable AI or SearXNG host,
-  // so a probe that gives up at 2.5s reports a running, degraded KeepIndex as down.
+  // /api/health probes the AI and SearXNG hosts in parallel, each for up to 2.5s,
+  // plus the knowledge load, so a probe that gives up at 2.5s reports a running,
+  // degraded KeepIndex as down.
   if (appUrl) endpoints.push({ label: 'KeepIndex port', base: appUrl, probes: [appendEndpoint(appUrl, '/api/health')], timeoutMs: KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS })
   if (searxngUrl) endpoints.push({ label: 'SearXNG port', base: searxngUrl, probes: [appendEndpoint(searxngUrl, '/healthz')], redirect: 'error' })
   if (llmUrl && inferenceAdapter) {

@@ -329,8 +329,8 @@ describe('keepidx command behavior', () => {
   })
 
   test('doctor waits long enough for a degraded KeepIndex health check', async () => {
-    // A cold /api/health spends up to 2.5s per unreachable dependency; probing it
-    // with the same 2.5s budget reported a running instance as not running.
+    // A cold /api/health probes unreachable dependencies in parallel for up to 2.5s,
+    // plus the knowledge load; a 2.5s budget reported a running instance as down.
     const output = outputHarness()
     const timeouts = new Map<string, number | undefined>()
     await runCli(['doctor', '--url', 'http://127.0.0.1:5273'], {
