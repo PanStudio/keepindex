@@ -25,6 +25,10 @@ curl -fsS http://localhost:5173/api/health
 
 Mount knowledge folders read-only in a machine-local `compose.override.yml` (see `compose.override.example.yml`), then add the container path in **Knowledge resources**. Saved connections in the data volume take precedence over `.env`; edit them in **Settings → AI connections**.
 
+## Run the tests
+
+Tests put fixture roots under `test-results/tmp` inside the checkout, or under `KEEPINDEX_TEST_TMPDIR` when set. That directory must be under `/home` or `/mnt`, because KeepIndex only indexes those roots.
+
 ## Run the correctness corpus
 
 ```bash
