@@ -37,6 +37,19 @@ KeepIndex:
 pancode mcp trust keepindex --allow 127.0.0.1:5173
 ```
 
+KeepIndex on another port: the server reads `KEEPINDEX_URL` from PanCode's
+own environment (it is listed in `envVars`), and without it targets
+`http://127.0.0.1:5173`. Export it before starting PanCode and allow that
+port instead:
+
+```sh
+export KEEPINDEX_URL=http://127.0.0.1:5273
+pancode mcp trust keepindex --allow 127.0.0.1:5273
+```
+
+Check with `keepindex_status` that the resources listed are the instance you
+meant.
+
 Claude Code reads `.mcp.json` from the plugin root. Codex:
 
 ```sh
