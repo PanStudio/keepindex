@@ -31,9 +31,10 @@ or newer.
 ## Use it
 
 PanCode: install the plugin, then trust its server with loopback access to
-KeepIndex:
+KeepIndex. From a KeepIndex checkout, install this folder for the project:
 
 ```sh
+pancode hub install ./pancode --project
 pancode mcp trust keepindex --allow 127.0.0.1:5173
 ```
 
