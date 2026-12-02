@@ -578,6 +578,20 @@ export class SearchProviderRegistry {
         const attemptStart = this.context.now()
         const remainingMs = requestDeadlineAt - attemptStart
         if (remainingMs <= 0) break
+        if (providerRequest.signal?.aborted) {
+          // A caller abort before this attempt dispatches nothing: no usage, no breaker change.
+          return {
+            ok: false,
+            provider: provider.identity.id,
+            kind: 'aborted',
+            retryable: false,
+            retryAfterMs: null,
+            status: null,
+            detail: 'request aborted',
+            attempts: totalAttempts,
+            latencyMs: this.context.now() - overallStart,
+          }
+        }
         totalAttempts++
         lastAttemptBudgetMs = remainingMs
 

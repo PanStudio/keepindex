@@ -691,3 +691,34 @@ describe('SearchProviderRegistry connection check deadline', () => {
     expect(!result.ok && result.kind).toBe('timeout')
   })
 })
+
+describe('SearchProviderRegistry caller aborts', () => {
+  const unavailable = (retryAfterMs: number): ProviderOutcome => ({
+    ok: false, provider: 'flaky', kind: 'unavailable', retryable: true, retryAfterMs,
+    status: 503, detail: 'flaky failed', attempts: 1, latencyMs: 0,
+  })
+
+  test('an abort during retry backoff ends the wait promptly and starts no further attempt', async () => {
+    let calls = 0
+    const flaky = createMockProvider({ id: 'flaky', onSearch: async () => { calls += 1; return unavailable(3000) } })
+    const registry = new SearchProviderRegistry([flaky], createEmptyProviderStore())
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 30)
+    const startedAt = Date.now()
+    await registry.search({ ...baseRequest, deadlineMs: 10_000, signal: controller.signal })
+    expect(Date.now() - startedAt).toBeLessThan(1000)
+    expect(calls).toBe(1)
+  })
+
+  test('search() on an already-aborted signal dispatches nothing and reports aborted', async () => {
+    let calls = 0
+    const provider = createMockProvider({ id: 'flaky', onSearch: async () => { calls += 1; return unavailable(0) } })
+    const registry = new SearchProviderRegistry([provider], createEmptyProviderStore())
+    const controller = new AbortController()
+    controller.abort()
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 5000, signal: controller.signal })
+    const failure = outcome.outcomes[0]
+    expect(calls).toBe(0)
+    expect(failure && !failure.ok && failure.kind).toBe('aborted')
+  })
+})
