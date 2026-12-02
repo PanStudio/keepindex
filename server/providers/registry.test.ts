@@ -641,3 +641,41 @@ describe('SearchProviderRegistry request deadline across queued providers', () =
     expect(calls).toEqual(['a', 'b'])
   })
 })
+
+describe('SearchProviderRegistry breaker and the shared request clock', () => {
+  const hungLate = () => createMockProvider({
+    id: 'late',
+    onSearch: (request) => new Promise<ProviderOutcome>((resolve) => {
+      request.signal?.addEventListener('abort', () => resolve({
+        ok: false, provider: 'late', kind: 'aborted', retryable: false, retryAfterMs: null,
+        status: null, detail: 'request aborted', attempts: 1, latencyMs: 0,
+      }), { once: true })
+    }),
+  })
+  const slowFirst = (ms: number) => createMockProvider({
+    id: 'slow',
+    onSearch: () => new Promise<ProviderOutcome>((resolve) => setTimeout(() => resolve({
+      ok: true, provider: 'slow', results: [], partial: false, attempts: 1, latencyMs: ms,
+    } as unknown as ProviderOutcome), ms)),
+  })
+  const lateAfterThree = async (slowMs: number) => {
+    const registry = new SearchProviderRegistry([slowFirst(slowMs), hungLate()], createEmptyProviderStore(), undefined, { concurrencyLimit: 1 })
+    for (let index = 0; index < 3; index += 1) {
+      const run = await registry.search({ ...baseRequest, query: `queued ${index}`, deadlineMs: 150 })
+      const late = run.outcomes.find((o) => o.provider === 'late')
+      expect(late && !late.ok && late.kind).toBe('timeout')
+    }
+    const probe = await registry.search({ ...baseRequest, query: 'probe', deadlineMs: 40 }, { providerIds: ['late'] })
+    return probe.outcomes[0]
+  }
+
+  test('a queued provider cut to a sliver of the deadline does not move the breaker', async () => {
+    const outcome = await lateAfterThree(120)
+    expect(outcome && !outcome.ok && outcome.kind).toBe('timeout')
+  })
+
+  test('a timeout with at least half the deadline still counts toward the breaker', async () => {
+    const outcome = await lateAfterThree(30)
+    expect(outcome && !outcome.ok && outcome.kind).toBe('circuit-open')
+  })
+})
