@@ -473,3 +473,130 @@ test('a first enable toggle preserves adapter defaults, and clearing a secret st
   expect(registry.getProviderConfig(provider).secrets).toEqual({})
   expect(registry.getProviderConfig(provider).settings.url).toBe('http://searxng:8080')
 })
+
+describe('SearchProviderRegistry deadline', () => {
+  test('a provider that never answers fails at the request deadline as a timeout', async () => {
+    let calls = 0
+    // Mirrors a blackholed host: the fetch only settles when its signal aborts.
+    const hung = createMockProvider({
+      id: 'hung',
+      onSearch: (request) => {
+        calls += 1
+        return new Promise<ProviderOutcome>((resolve) => {
+          request.signal?.addEventListener('abort', () => resolve({
+            ok: false, provider: 'hung', kind: 'aborted', retryable: false, retryAfterMs: null,
+            status: null, detail: 'request aborted', attempts: 1, latencyMs: 0,
+          }), { once: true })
+        })
+      },
+    })
+    const registry = new SearchProviderRegistry([hung], createEmptyProviderStore())
+    const startedAt = Date.now()
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 150 })
+    const elapsed = Date.now() - startedAt
+    const failure = outcome.outcomes[0]
+    expect(elapsed).toBeLessThan(2000)
+    expect(failure?.ok).toBe(false)
+    expect(failure && !failure.ok && failure.kind).toBe('timeout')
+    expect(failure && !failure.ok && failure.detail).toContain('did not answer within')
+    expect(calls).toBe(1)
+  })
+
+  test('a caller abort is still reported as aborted', async () => {
+    const hung = createMockProvider({
+      id: 'hung',
+      onSearch: (request) => new Promise<ProviderOutcome>((resolve) => {
+        request.signal?.addEventListener('abort', () => resolve({
+          ok: false, provider: 'hung', kind: 'aborted', retryable: false, retryAfterMs: null,
+          status: null, detail: 'request aborted', attempts: 1, latencyMs: 0,
+        }), { once: true })
+      }),
+    })
+    const registry = new SearchProviderRegistry([hung], createEmptyProviderStore())
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 20)
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 5000, signal: controller.signal })
+    const failure = outcome.outcomes[0]
+    expect(failure && !failure.ok && failure.kind).toBe('aborted')
+  })
+})
+
+describe('SearchProviderRegistry breaker on unreachable hosts', () => {
+  test('repeated deadline timeouts open the circuit so later searches fail fast', async () => {
+    let calls = 0
+    const hung = createMockProvider({
+      id: 'hung',
+      onSearch: (request) => {
+        calls += 1
+        return new Promise<ProviderOutcome>((resolve) => {
+          request.signal?.addEventListener('abort', () => resolve({
+            ok: false, provider: 'hung', kind: 'aborted', retryable: false, retryAfterMs: null,
+            status: null, detail: 'request aborted', attempts: 1, latencyMs: 0,
+          }), { once: true })
+        })
+      },
+    })
+    const registry = new SearchProviderRegistry([hung], createEmptyProviderStore())
+    for (let index = 0; index < 3; index += 1) await registry.search({ ...baseRequest, query: `q${index}`, deadlineMs: 40 })
+    const startedAt = Date.now()
+    const outcome = await registry.search({ ...baseRequest, query: 'q-last', deadlineMs: 5000 })
+    const failure = outcome.outcomes[0]
+    expect(failure && !failure.ok && failure.kind).toBe('circuit-open')
+    expect(Date.now() - startedAt).toBeLessThan(500)
+    expect(calls).toBe(3)
+  })
+})
+
+describe('SearchProviderRegistry deadline with uncooperative adapters', () => {
+  test('an adapter that ignores its signal still ends at the deadline', async () => {
+    const deaf = createMockProvider({ id: 'deaf', onSearch: () => new Promise<ProviderOutcome>(() => {}) })
+    const registry = new SearchProviderRegistry([deaf], createEmptyProviderStore())
+    const startedAt = Date.now()
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 100 })
+    const failure = outcome.outcomes[0]
+    expect(failure && !failure.ok && failure.kind).toBe('timeout')
+    expect(Date.now() - startedAt).toBeLessThan(2000)
+  })
+
+  test('an adapter that rejects on cancellation is reported as a timeout', async () => {
+    const rejecting = createMockProvider({
+      id: 'rejecting',
+      onSearch: (request) => new Promise<ProviderOutcome>((_resolve, reject) => {
+        request.signal?.addEventListener('abort', () => reject(request.signal?.reason), { once: true })
+      }),
+    })
+    const registry = new SearchProviderRegistry([rejecting], createEmptyProviderStore())
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 100 })
+    const failure = outcome.outcomes[0]
+    expect(failure && !failure.ok && failure.kind).toBe('timeout')
+  })
+})
+
+describe('SearchProviderRegistry caller abort before the deadline', () => {
+  const abortSoon = () => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 20)
+    return controller.signal
+  }
+
+  test('an adapter that ignores its signal reports a caller abort, not a timeout', async () => {
+    const deaf = createMockProvider({ id: 'deaf', onSearch: () => new Promise<ProviderOutcome>(() => {}) })
+    const registry = new SearchProviderRegistry([deaf], createEmptyProviderStore())
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 5000, signal: abortSoon() })
+    const failure = outcome.outcomes[0]
+    expect(failure && !failure.ok && failure.kind).toBe('aborted')
+  })
+
+  test('an adapter that rejects on a caller abort settles as aborted instead of throwing', async () => {
+    const rejecting = createMockProvider({
+      id: 'rejecting',
+      onSearch: (request) => new Promise<ProviderOutcome>((_resolve, reject) => {
+        request.signal?.addEventListener('abort', () => reject(request.signal?.reason), { once: true })
+      }),
+    })
+    const registry = new SearchProviderRegistry([rejecting], createEmptyProviderStore())
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 5000, signal: abortSoon() })
+    const failure = outcome.outcomes[0]
+    expect(failure && !failure.ok && failure.kind).toBe('aborted')
+  })
+})

@@ -3660,6 +3660,11 @@ async function fetchSearchResults(
   })
 }
 
+function isUnreachableSearchFailure(outcome: SearchFailure): boolean {
+  const kind = getSearchFetchMetadata(outcome).failureKind
+  return kind === 'timeout' || kind === 'unavailable' || kind === 'circuit-open'
+}
+
 async function fetchDiscoverySearchResults(
   queries: string[],
   focus: string,
@@ -3681,6 +3686,9 @@ async function fetchDiscoverySearchResults(
     outcomes.push(outcome)
     if (Array.isArray(outcome) && deriveRepositoryReleaseSeeds(boundedQueries[0] ?? '', outcome).length > 0) break
     if (signal.aborted) break
+    // An unreachable provider will not answer the next branch either; waiting
+    // out its deadline once per branch only multiplies the stall.
+    if (!Array.isArray(outcome) && isUnreachableSearchFailure(outcome)) break
   }
 
   const successful = outcomes.filter((outcome): outcome is SearchResult[] => Array.isArray(outcome))

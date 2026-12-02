@@ -566,7 +566,68 @@ export class SearchProviderRegistry {
         recordProviderUsage(this.store, provider.identity.id, estimate, attemptStart)
         this.scheduleStoreSave()
 
-        const outcome = await provider.search(providerRequest, config, this.context)
+        // A provider that never answers (a blackholed host leaves the connect in
+        // SYN-SENT) must not outlive the request deadline: each attempt gets the
+        // remaining budget on its signal, not only between attempts.
+        const remainingMs = Math.max(1, providerRequest.deadlineMs - elapsedSoFar)
+        const deadline = new AbortController()
+        const deadlineTimer = setTimeout(() => deadline.abort(new DOMException('deadline', 'TimeoutError')), remainingMs)
+        const attemptSignal = providerRequest.signal
+          ? AbortSignal.any([providerRequest.signal, deadline.signal])
+          : deadline.signal
+        let outcome: ProviderOutcome
+        // The deadline settles the attempt even when an adapter ignores its
+        // signal or rejects on cancellation; whichever abort fired first decides
+        // between a timeout and a caller abort.
+        const timedOut = (): Extract<ProviderOutcome, { ok: false }> => ({
+          ok: false,
+          provider: provider.identity.id,
+          kind: 'timeout',
+          retryable: false,
+          retryAfterMs: null,
+          status: null,
+          detail: `${provider.identity.label || provider.identity.id} did not answer within ${Math.round(providerRequest.deadlineMs / 1000)}s`,
+          attempts: 1,
+          latencyMs: this.context.now() - attemptStart,
+        })
+        const callerAborted = (): Extract<ProviderOutcome, { ok: false }> => ({
+          ok: false,
+          provider: provider.identity.id,
+          kind: 'aborted',
+          retryable: false,
+          retryAfterMs: null,
+          status: null,
+          detail: 'request aborted',
+          attempts: 1,
+          latencyMs: this.context.now() - attemptStart,
+        })
+        // AbortSignal.any keeps the first source's reason, so the combined
+        // signal says which abort came first.
+        const deadlineFiredFirst = () => attemptSignal.aborted && deadline.signal.aborted && attemptSignal.reason === deadline.signal.reason
+        const settledByAbort = () => (deadlineFiredFirst() ? timedOut() : callerAborted())
+        let onAbort: (() => void) | null = null
+        try {
+          outcome = await Promise.race([
+            provider.search({ ...providerRequest, signal: attemptSignal }, config, this.context),
+            new Promise<ProviderOutcome>((resolve) => {
+              onAbort = () => resolve(settledByAbort())
+              if (attemptSignal.aborted) onAbort()
+              else attemptSignal.addEventListener('abort', onAbort, { once: true })
+            }),
+          ])
+        } catch {
+          // An adapter that rejects is settled by whichever abort caused it;
+          // a rejection with no abort is an unavailable provider.
+          outcome = attemptSignal.aborted
+            ? settledByAbort()
+            : { ...callerAborted(), kind: 'unavailable', retryable: true, detail: `${provider.identity.label || provider.identity.id} failed` }
+        } finally {
+          clearTimeout(deadlineTimer)
+          if (onAbort) attemptSignal.removeEventListener('abort', onAbort)
+        }
+        if (!outcome.ok && deadlineFiredFirst()) {
+          outcome = { ...outcome, ...timedOut(), attempts: outcome.attempts, latencyMs: outcome.latencyMs }
+        }
         lastOutcome = outcome
 
         if (outcome.ok) {
@@ -609,7 +670,9 @@ export class SearchProviderRegistry {
       }
 
       if (lastOutcome && !lastOutcome.ok) {
-        if (lastOutcome.kind === 'throttled' || lastOutcome.kind === 'unavailable') {
+        // A timeout is the signature of an unreachable host (a blackholed connect
+        // never refuses), so it trips the breaker like a refused connection.
+        if (lastOutcome.kind === 'throttled' || lastOutcome.kind === 'unavailable' || lastOutcome.kind === 'timeout') {
           cb.consecutiveFailures++
           if (cb.consecutiveFailures >= 3) {
             cb.openUntil = this.context.now() + this.circuitCooldownMs
