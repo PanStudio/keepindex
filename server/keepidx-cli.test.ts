@@ -353,6 +353,22 @@ describe('keepidx command behavior', () => {
     expect(output.stdout()).toContain('[ok] KeepIndex port: 5273 in use by a responding service')
   })
 
+  test('doctor does not call a free dependency port "available" beside an unreachable service', async () => {
+    const output = outputHarness()
+    await runCli(['doctor', '--url', 'http://127.0.0.1:5273'], {
+      env: { SEARXNG_URL: 'http://127.0.0.1:5279', LLM_URL: 'http://127.0.0.1:5280' },
+      cwd: process.cwd(),
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      commandVersion: () => ({ ok: true, detail: 'available' }),
+      probePort: async () => 'available',
+      probeUrl: async () => false,
+    })
+    expect(output.stdout()).toContain('[ok] SearXNG port: 5279 free; nothing is listening there yet')
+    expect(output.stdout()).toContain('[warn] SearXNG: unreachable')
+    expect(output.stdout()).not.toContain('5279 available')
+  })
+
   test('doctor auto-detects either bounded local inference protocol', async () => {
     const output = outputHarness()
     const probes: string[] = []

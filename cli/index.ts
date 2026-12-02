@@ -725,7 +725,9 @@ async function runDoctor(
     const state = await probePort(port)
     const reachable = endpoint.probes.some((probe) => reachability.get(probe) === true)
     if (state === 'available') {
-      checks.push({ level: 'ok', label: endpoint.label, detail: `${port} available` })
+      // A free port is what keepidx start needs, but it also means nothing is
+      // serving there; say so instead of a bare "available" next to "unreachable".
+      checks.push({ level: 'ok', label: endpoint.label, detail: `${port} free; nothing is listening there yet` })
     } else if (state === 'occupied' && reachable) {
       checks.push({ level: 'ok', label: endpoint.label, detail: `${port} in use by a responding service` })
     } else if (state === 'unavailable') {
