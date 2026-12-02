@@ -148,5 +148,6 @@ test('GitHub connection check gives up on a host that never answers', async () =
   const startedAt = Date.now()
   const result = await provider.check(provider.defaultConfig(), context)
   expect(result.ok).toBe(false)
+  expect(result.ok ? null : result.kind).toBe('timeout')
   expect(Date.now() - startedAt).toBeLessThan(4000)
 }, 8000)

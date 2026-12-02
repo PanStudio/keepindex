@@ -226,7 +226,7 @@ export class GitHubReleasesProvider implements SearchProvider {
       const latencyMs = Math.max(0, context.now() - start)
       return {
         ok: false,
-        kind: 'unavailable',
+        kind: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unavailable',
         detail: error instanceof Error ? error.message : 'GitHub rate limit check failed.',
         latencyMs,
       }
