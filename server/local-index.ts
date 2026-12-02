@@ -161,11 +161,9 @@ export function chunkText(
   overlap = 140,
   fileName = ''
 ): Array<{ content: string; startLine: number; endLine: number }> {
-  const normalized = text.replace(/\r\n?/g, '\n')
-  // Cleaning can blank a real last line (HTML tags), so whether a phantom line exists is a property of the source text.
-  const lines = cleanKnowledgeText(normalized, fileName).split('\n')
-  // The traversal (and so every chunk's content and hash) is unchanged; only the reported end is clamped to the last line an editor shows.
-  const lastLine = normalized.endsWith('\n') && lines.length > 1 && lines[lines.length - 1] === '' ? lines.length - 1 : lines.length
+  const lines = cleanKnowledgeText(text.replace(/\r\n?/g, '\n'), fileName).split('\n')
+  // Cleaning keeps the line count, so the source's editor lines bound every chunk's end.
+  const lastLine = editorLines(text).length
   const chunks: Array<{ content: string; startLine: number; endLine: number }> = []
   let start = 0
 
