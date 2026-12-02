@@ -1,6 +1,6 @@
 # KeepIndex handoff
 
-Updated December 1, 2026, for v1.3.1 on `night` in `PanStudio/keepindex` (not yet merged, pushed or tagged).
+Updated December 1, 2026, for v1.3.1 on `main` in `PanStudio/keepindex`.
 
 ## Read first
 
