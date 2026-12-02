@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdir, mkdtemp, rename, rm, symlink, unlink, utimes, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createDatabaseService } from './database'
 import { __test__ } from './index'
@@ -14,9 +13,10 @@ import {
   tokenizeSearchTerms,
   type KnowledgeChunk,
 } from './local-index'
+import { testTmpRoot } from './test-tmp-root'
 
-// KeepIndex only indexes below /home or /mnt, and the refresh walks real files.
-const TEST_ROOT_PARENT = join(homedir(), '.cache', 'keepindex-tests')
+// The refresh walks real files, under a root KeepIndex accepts.
+const TEST_ROOT_PARENT = testTmpRoot()
 
 async function openStore() {
   const service = createDatabaseService({ path: ':memory:' })

@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import app from './index'
+import { testTmpRoot } from './test-tmp-root'
 
-// KeepIndex only indexes below /home or /mnt.
-const parent = join(homedir(), '.cache', 'keepindex-tests')
+const parent = testTmpRoot()
 let root = ''
 let resourceId = ''
 
