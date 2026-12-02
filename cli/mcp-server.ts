@@ -8,6 +8,7 @@
  * carry local paths: hits get session-scoped opaque ids.
  */
 import { randomUUID } from 'node:crypto'
+import { formatVersionReport, serverVersionOf } from './index'
 
 export const MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const
 
@@ -250,18 +251,25 @@ export function createMcpServer(options: McpServerOptions) {
 
   async function status(): Promise<ToolResult> {
     const health = await api<{ status?: string; healthScore?: number; degradedReasons?: Array<{ message: string }>; aiConnectionName?: string; aiConnectionScope?: string; activeModel?: string }>('/api/health')
+    const serverVersion = serverVersionOf(health)
     const knowledge = await api<{ resources?: Array<{ label: string; mounted: boolean; fileCount: number; chunkCount: number }> }>('/api/knowledge/status').catch(() => ({ resources: [] as never[] }))
     const resources = (knowledge.resources ?? []).map((resource) => ({ label: resource.label, mounted: resource.mounted, files: resource.fileCount, chunks: resource.chunkCount }))
+    const [versionLine, warningLine] = formatVersionReport(serverVersion).trimEnd().split('\n')
+    const versionWarning = warningLine ?? null
     const summary = {
       status: health.status ?? 'unknown',
       healthScore: health.healthScore ?? null,
       reasons: (health.degradedReasons ?? []).map((reason) => reason.message),
       ai: { connection: health.aiConnectionName ?? null, scope: health.aiConnectionScope ?? null, model: health.activeModel ?? null },
       resources,
+      serverVersion,
+      versionWarning,
     }
     const text = [
       `KeepIndex is ${summary.status}${summary.healthScore == null ? '' : ` (${summary.healthScore}%)`}.`,
       ...summary.reasons.map((reason) => `- ${reason}`),
+      versionLine,
+      ...(versionWarning ? [versionWarning] : []),
       `Resources: ${resources.length ? resources.map((resource) => `${resource.label} (${resource.files} files${resource.mounted ? '' : ', not mounted'})`).join(', ') : 'none'}.`,
     ].join('\n')
     return textResult(text, summary)
