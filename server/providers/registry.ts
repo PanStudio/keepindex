@@ -575,58 +575,35 @@ export class SearchProviderRegistry {
         const attemptSignal = providerRequest.signal
           ? AbortSignal.any([providerRequest.signal, deadline.signal])
           : deadline.signal
-        let outcome: ProviderOutcome
         // The deadline settles the attempt even when an adapter ignores its
-        // signal or rejects on cancellation; whichever abort fired first decides
-        // between a timeout and a caller abort.
-        const timedOut = (): Extract<ProviderOutcome, { ok: false }> => ({
-          ok: false,
-          provider: provider.identity.id,
-          kind: 'timeout',
-          retryable: false,
-          retryAfterMs: null,
-          status: null,
-          detail: `${provider.identity.label || provider.identity.id} did not answer within ${Math.round(providerRequest.deadlineMs / 1000)}s`,
-          attempts: 1,
-          latencyMs: this.context.now() - attemptStart,
-        })
-        const callerAborted = (): Extract<ProviderOutcome, { ok: false }> => ({
-          ok: false,
-          provider: provider.identity.id,
-          kind: 'aborted',
-          retryable: false,
-          retryAfterMs: null,
-          status: null,
-          detail: 'request aborted',
-          attempts: 1,
-          latencyMs: this.context.now() - attemptStart,
-        })
+        // signal or rejects on cancellation.
+        let release!: () => void
+        const abortedAttempt = new Promise<undefined>((resolve) => { release = () => resolve(undefined) })
+        if (attemptSignal.aborted) release()
+        else attemptSignal.addEventListener('abort', release, { once: true })
+        const settled = await Promise.race([
+          provider.search({ ...providerRequest, signal: attemptSignal }, config, this.context).catch(() => null),
+          abortedAttempt,
+        ])
+        clearTimeout(deadlineTimer)
+        attemptSignal.removeEventListener('abort', release)
         // AbortSignal.any keeps the first source's reason, so the combined
-        // signal says which abort came first.
-        const deadlineFiredFirst = () => attemptSignal.aborted && deadline.signal.aborted && attemptSignal.reason === deadline.signal.reason
-        const settledByAbort = () => (deadlineFiredFirst() ? timedOut() : callerAborted())
-        let onAbort: (() => void) | null = null
-        try {
-          outcome = await Promise.race([
-            provider.search({ ...providerRequest, signal: attemptSignal }, config, this.context),
-            new Promise<ProviderOutcome>((resolve) => {
-              onAbort = () => resolve(settledByAbort())
-              if (attemptSignal.aborted) onAbort()
-              else attemptSignal.addEventListener('abort', onAbort, { once: true })
-            }),
-          ])
-        } catch {
-          // An adapter that rejects is settled by whichever abort caused it;
-          // a rejection with no abort is an unavailable provider.
-          outcome = attemptSignal.aborted
-            ? settledByAbort()
-            : { ...callerAborted(), kind: 'unavailable', retryable: true, detail: `${provider.identity.label || provider.identity.id} failed` }
-        } finally {
-          clearTimeout(deadlineTimer)
-          if (onAbort) attemptSignal.removeEventListener('abort', onAbort)
-        }
-        if (!outcome.ok && deadlineFiredFirst()) {
-          outcome = { ...outcome, ...timedOut(), attempts: outcome.attempts, latencyMs: outcome.latencyMs }
+        // signal says whether the deadline fired before a caller abort.
+        const timedOut = deadline.signal.aborted && attemptSignal.reason === deadline.signal.reason
+        const label = provider.identity.label || provider.identity.id
+        // Results that arrived are kept; every other ending is classified once.
+        const outcome: ProviderOutcome = settled && (settled.ok || !timedOut) ? settled : {
+          ok: false,
+          provider: provider.identity.id,
+          kind: timedOut ? 'timeout' : attemptSignal.aborted ? 'aborted' : 'unavailable',
+          retryable: !attemptSignal.aborted,
+          retryAfterMs: null,
+          status: null,
+          detail: timedOut
+            ? `${label} did not answer within ${Math.round(providerRequest.deadlineMs / 1000)}s`
+            : attemptSignal.aborted ? 'request aborted' : `${label} failed`,
+          attempts: 1,
+          latencyMs: this.context.now() - attemptStart,
         }
         lastOutcome = outcome
 
