@@ -678,7 +678,8 @@ export class SearchProviderRegistry {
             cb.openUntil = this.context.now() + this.circuitCooldownMs
             cb.halfOpen = false
           }
-        } else {
+        } else if (lastOutcome.kind !== 'aborted') {
+          // A caller cancelling says nothing about the provider: keep the count.
           cb.consecutiveFailures = 0
         }
 

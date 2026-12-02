@@ -545,6 +545,19 @@ describe('SearchProviderRegistry breaker on unreachable hosts', () => {
     expect(Date.now() - startedAt).toBeLessThan(500)
     expect(calls).toBe(3)
   })
+
+  test('a caller cancel between timeouts neither resets nor adds to the count', async () => {
+    const hung = createMockProvider({ id: 'hung', onSearch: () => new Promise<ProviderOutcome>(() => {}) })
+    const registry = new SearchProviderRegistry([hung], createEmptyProviderStore())
+    for (let index = 0; index < 2; index += 1) await registry.search({ ...baseRequest, query: `t${index}`, deadlineMs: 40 })
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 10)
+    const cancelled = await registry.search({ ...baseRequest, query: 'cancel', deadlineMs: 5000, signal: controller.signal })
+    expect(cancelled.outcomes[0] && !cancelled.outcomes[0].ok && cancelled.outcomes[0].kind).toBe('aborted')
+    await registry.search({ ...baseRequest, query: 't2', deadlineMs: 40 })
+    const outcome = await registry.search({ ...baseRequest, query: 'after', deadlineMs: 5000 })
+    expect(outcome.outcomes[0] && !outcome.outcomes[0].ok && outcome.outcomes[0].kind).toBe('circuit-open')
+  })
 })
 
 describe('SearchProviderRegistry deadline with uncooperative adapters', () => {
