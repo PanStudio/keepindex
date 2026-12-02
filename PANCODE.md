@@ -13,7 +13,7 @@ Keepindex is a TypeScript/Node.js project. Private search on your computer. Your
 
 ## Tests
 
-- `bun run test` runs only the `server`, `src`, `cli` and `shared` directories. Put regression tests there as `*.test.ts`. The tests in `e2e/` run only through `bun run test:e2e`.
+- `bun run test` runs only the `server`, `src`, `cli` and `shared` directories. Put regression tests there as `*.test.ts`. The tests in `e2e/` run only through `bun run test:e2e`. Test fixtures go under `test-results/tmp` in the checkout, or under `KEEPINDEX_TEST_TMPDIR` when set, which must be under `/home` or `/mnt`.
 - `bun run typecheck` (`tsc -b`) uses two configs. `tsconfig.node.json` includes `vite.config.ts`, `server/**/*.ts`, `e2e/**/*.ts`, `scripts/**/*.ts`, `cli/**/*.ts` and `shared/**/*.ts`, and excludes only `server/**/*.test.ts`. `tsconfig.app.json` includes `src`, `shared` and `server/providers/contract.ts`, and excludes `src/**/*.test.ts`. So test files under `cli/`, `shared/`, `scripts/` and `e2e/` are type-checked and must pass `tsc -b`; only `server/` and `src/` tests are skipped.
 
 ## Gotchas
