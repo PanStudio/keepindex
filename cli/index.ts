@@ -68,7 +68,7 @@ export type CliDependencies = {
   writeErr?: (text: string) => void
   fetch?: FetchLike
   commandVersion?: (command: string, args: string[]) => CommandResult
-  probeUrl?: (url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect']) => Promise<boolean>
+  probeUrl?: (url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect'], timeoutMs?: number) => Promise<boolean>
   probePort?: (port: number) => Promise<PortState>
   runCompose?: (projectRoot: string, detached: boolean) => Promise<number>
   openUrl?: (url: string, platform: NodeJS.Platform) => Promise<boolean>
@@ -425,9 +425,11 @@ function defaultCommandVersion(command: string, args: string[]): CommandResult {
   return { ok: true, detail: firstLine || 'available' }
 }
 
-async function defaultProbeUrl(fetcher: FetchLike, url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect']): Promise<boolean> {
+export const KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS = 10_000
+
+async function defaultProbeUrl(fetcher: FetchLike, url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect'], timeoutMs = 2500): Promise<boolean> {
   try {
-    return (await fetchWithTimeout(fetcher, url, 2500, headers, redirect)).ok
+    return (await fetchWithTimeout(fetcher, url, timeoutMs, headers, redirect)).ok
   } catch {
     return false
   }
@@ -610,7 +612,7 @@ async function runDoctor(
   fetcher: FetchLike,
 ): Promise<{ code: number; output: string }> {
   const commandVersion = dependencies.commandVersion ?? defaultCommandVersion
-  const probeUrl = dependencies.probeUrl ?? ((url, headers, redirect) => defaultProbeUrl(fetcher, url, headers, redirect))
+  const probeUrl = dependencies.probeUrl ?? ((url, headers, redirect, timeoutMs) => defaultProbeUrl(fetcher, url, headers, redirect, timeoutMs))
   const probePort = dependencies.probePort ?? defaultProbePort
   const checks: DoctorCheck[] = []
 
@@ -688,9 +690,11 @@ async function runDoctor(
 
   const llmApiKey = env.LLM_API_KEY?.trim()
 
-  type EndpointEntry = { label: string; base: string; probes: string[]; headers?: Record<string, string>; redirect?: RequestInit['redirect'] }
+  type EndpointEntry = { label: string; base: string; probes: string[]; headers?: Record<string, string>; redirect?: RequestInit['redirect']; timeoutMs?: number }
   const endpoints: EndpointEntry[] = []
-  if (appUrl) endpoints.push({ label: 'KeepIndex port', base: appUrl, probes: [appendEndpoint(appUrl, '/api/health')] })
+  // /api/health itself waits up to 2.5s on each unreachable AI or SearXNG host,
+  // so a probe that gives up at 2.5s reports a running, degraded KeepIndex as down.
+  if (appUrl) endpoints.push({ label: 'KeepIndex port', base: appUrl, probes: [appendEndpoint(appUrl, '/api/health')], timeoutMs: KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS })
   if (searxngUrl) endpoints.push({ label: 'SearXNG port', base: searxngUrl, probes: [appendEndpoint(searxngUrl, '/healthz')], redirect: 'error' })
   if (llmUrl && inferenceAdapter) {
     endpoints.push({
@@ -707,7 +711,7 @@ async function runDoctor(
   const reachability = new Map<string, boolean>()
   for (const endpoint of endpoints) {
     for (const probe of endpoint.probes) {
-      const reachable = await probeUrl(probe, endpoint.headers, endpoint.redirect)
+      const reachable = await probeUrl(probe, endpoint.headers, endpoint.redirect, endpoint.timeoutMs)
       reachability.set(probe, reachable)
       if (reachable) break
     }

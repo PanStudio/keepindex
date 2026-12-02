@@ -9,6 +9,7 @@ import {
   parseCliArgs,
   resolveDatabasePath,
   resolveKeepIndexUrl,
+  KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS,
   runCli,
   shapeHealthStatus,
 } from '../cli'
@@ -325,6 +326,31 @@ describe('keepidx command behavior', () => {
     expect(code).toBe(0)
     expect(inferenceProbes).toEqual(['http://inference:8080/v1/models'])
     expect(output.stdout()).toContain('[ok] Inference provider: openai-compatible')
+  })
+
+  test('doctor waits long enough for a degraded KeepIndex health check', async () => {
+    // A cold /api/health spends up to 2.5s per unreachable dependency; probing it
+    // with the same 2.5s budget reported a running instance as not running.
+    const output = outputHarness()
+    const timeouts = new Map<string, number | undefined>()
+    await runCli(['doctor', '--url', 'http://127.0.0.1:5273'], {
+      env: { SEARXNG_URL: 'http://127.0.0.1:5279', LLM_URL: 'http://127.0.0.1:5279' },
+      cwd: process.cwd(),
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      commandVersion: () => ({ ok: true, detail: 'available' }),
+      probePort: async () => 'occupied',
+      probeUrl: async (url, _headers, _redirect, timeoutMs) => {
+        timeouts.set(url, timeoutMs)
+        return url.endsWith('/api/health')
+      },
+    })
+    expect(timeouts.get('http://127.0.0.1:5273/api/health')).toBe(KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS)
+    expect(KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS).toBeGreaterThanOrEqual(5000)
+    // Dependency probes keep the default short budget.
+    expect(timeouts.get('http://127.0.0.1:5279/healthz')).toBeUndefined()
+    expect(output.stdout()).toContain('[ok] KeepIndex API: reachable')
+    expect(output.stdout()).toContain('[ok] KeepIndex port: 5273 in use by a responding service')
   })
 
   test('doctor auto-detects either bounded local inference protocol', async () => {
