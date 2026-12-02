@@ -173,3 +173,17 @@ describe('KeepIndex MCP server robustness', () => {
     expect(calls).toHaveLength(0)
   })
 })
+
+describe('keepindex MCP server when KeepIndex is unreachable', () => {
+  it('names the loopback address it tried and hints at KEEPINDEX_URL instead of a bare fetch error', async () => {
+    const fetchImpl = (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch
+    const server = createMcpServer({ appUrl: 'http://127.0.0.1:5273/', fetch: fetchImpl, version: 'test' })
+    const response = await call(server, 'keepindex_status')
+    const text = response.result.content[0]!.text
+    expect(response.result.isError).toBe(true)
+    expect(text).toContain('http://127.0.0.1:5273')
+    expect(text).toContain('not running or not reachable')
+    expect(text).toContain('KEEPINDEX_URL')
+    expect(text).not.toContain('fetch failed')
+  })
+})

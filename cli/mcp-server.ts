@@ -132,12 +132,20 @@ export function createMcpServer(options: McpServerOptions) {
   }
 
   async function api<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetcher(`${appUrl}${path}`, {
-      ...init,
-      headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
-      redirect: 'error',
-      signal: AbortSignal.timeout(60_000),
-    })
+    let response: Response
+    try {
+      response = await fetcher(`${appUrl}${path}`, {
+        ...init,
+        headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+        redirect: 'error',
+        signal: AbortSignal.timeout(60_000),
+      })
+    } catch (error) {
+      // Only the loopback origin is shown, never the request path or the underlying error.
+      const where = new URL(appUrl).origin
+      const why = error instanceof Error && error.name === 'TimeoutError' ? 'did not answer in time' : 'is not running or not reachable'
+      throw new Error(`KeepIndex ${why} at ${where}. Start KeepIndex, or set KEEPINDEX_URL if it listens on another port.`)
+    }
     const payload = await response.json().catch(() => ({})) as T & { error?: string }
     if (!response.ok) throw new Error(payload.error ? `KeepIndex: ${payload.error}` : `KeepIndex returned HTTP ${response.status}`)
     return payload
