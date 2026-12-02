@@ -174,6 +174,7 @@ export class GitHubReleasesProvider implements SearchProvider {
       const response = await context.fetch(url, {
         method: 'GET',
         headers: this.buildHeaders(config),
+        signal: AbortSignal.timeout(2500),
       })
 
       const latencyMs = Math.max(0, context.now() - start)

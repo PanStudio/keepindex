@@ -238,6 +238,7 @@ export class BraveSearchProvider implements SearchProvider {
           'Accept': 'application/json',
           'X-Subscription-Token': apiKey,
         },
+        signal: AbortSignal.timeout(2500),
       })
 
       const latencyMs = Math.max(0, context.now() - start)
