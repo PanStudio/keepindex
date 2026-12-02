@@ -1,6 +1,6 @@
 # KeepIndex handoff
 
-Updated December 1, 2026, for v1.3.0 on `main` in `PanStudio/keepindex`.
+Updated December 1, 2026, for v1.3.1 on `night` in `PanStudio/keepindex` (not yet merged, pushed or tagged).
 
 ## Read first
 
@@ -10,6 +10,7 @@ Updated December 1, 2026, for v1.3.0 on `main` in `PanStudio/keepindex`.
 
 ## Current state
 
+- v1.3.1 numbers `keepindex_read` lines, reports editor-accurate line ranges, bounds every search attempt by its deadline so an unreachable host no longer hangs a question, and fixes `keepidx doctor` for a degraded instance. See [Release notes v1.3.1](RELEASE-NOTES-1.3.1.md).
 - v1.3.0 adds agent access (`keepidx mcp` and the `pancode/` Agent Plugin), same-origin evidence labels, research web broadening, engine cooldowns and pacing, and self-explaining health. See [Release notes v1.3](RELEASE-NOTES-1.3.md).
 - Correctness corpus on the gateway model, three runs: 3, 4 and 3 of 5 (10 of 15); retrieval 15 of 15. The remaining misses are answer completeness in the seasons and research cases.
 - Pre-migration database backups are never tracked (`server/backups/` is ignored).
