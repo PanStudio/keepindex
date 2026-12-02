@@ -18,6 +18,8 @@ declaring the bundled `server.mjs` MCP server, and one Agent Skill,
 | `keepindex_recall` | Matches in saved Collections |
 | `keepindex_status` | Health, reasons when degraded, indexed resources |
 
+`keepindex_status` also reports the server version from `/api/health` and warns when it differs from this CLI.
+
 All four are read-only. Hits carry session-scoped opaque ids, never local file
 paths. The server only talks to KeepIndex on loopback (`KEEPINDEX_URL`,
 default `http://127.0.0.1:5173`) and refuses any other address.

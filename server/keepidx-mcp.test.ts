@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { createMcpServer, serveStdio } from '../cli/mcp-server'
+import { KEEPINDEX_VERSION } from '../shared/version'
 
 type Call = { path: string; method: string; body: string | null }
 
@@ -185,5 +186,39 @@ describe('keepindex MCP server when KeepIndex is unreachable', () => {
     expect(text).toContain('not running or not reachable')
     expect(text).toContain('KEEPINDEX_URL')
     expect(text).not.toContain('fetch failed')
+  })
+})
+
+describe('keepindex_status server version', () => {
+  async function statusWith(health: Record<string, unknown>) {
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+      if (url.pathname === '/api/health') return Response.json({ status: 'ok', healthScore: 100, ...health })
+      return Response.json({ resources: [] })
+    }) as typeof fetch
+    const server = createMcpServer({ appUrl: 'http://127.0.0.1:5173', fetch: fetchImpl, version: '1.2.0' })
+    return (await call(server, 'keepindex_status')).result
+  }
+
+  it('reports a matching version without a warning', async () => {
+    const result = await statusWith({ version: KEEPINDEX_VERSION })
+    expect(result.content[0].text).toContain(`Server version: ${KEEPINDEX_VERSION}`)
+    expect(result.content[0].text).not.toContain('Warning')
+    expect(result.structuredContent.serverVersion).toBe(KEEPINDEX_VERSION)
+    expect(result.structuredContent.versionWarning).toBeNull()
+  })
+
+  it('warns when the server version differs', async () => {
+    const result = await statusWith({ version: '0.0.1' })
+    expect(result.content[0].text).toContain('Server version: 0.0.1')
+    expect(result.content[0].text).toContain('Warning: server version 0.0.1 differs')
+    expect(result.structuredContent.versionWarning).toContain('differs')
+  })
+
+  it('warns when /api/health reports no version', async () => {
+    const result = await statusWith({})
+    expect(result.content[0].text).toContain('Server version: unknown')
+    expect(result.content[0].text).toContain('Warning: the server did not report a version')
+    expect(result.structuredContent.serverVersion).toBeNull()
   })
 })
