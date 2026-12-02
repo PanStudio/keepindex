@@ -10,7 +10,7 @@ checks:
   - id: unit
     description: bun test server src cli shared must pass on every candidate
     kind: command
-    command: [bun, test, server, src, cli, shared]
+    command: [bun, run, test]
     cwd: .
     timeoutMs: 600000
     tags: [correctness]
