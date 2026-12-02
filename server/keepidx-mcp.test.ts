@@ -101,6 +101,23 @@ describe('KeepIndex MCP server', () => {
     expect(read.result.structuredContent).toMatchObject({ startLine: 1, endLine: 3, totalLines: 3 })
   })
 
+  it('reports a missing knowledge file as an error without leaking the local path', async () => {
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input instanceof Request ? input.url : input))
+      if (url.pathname === '/api/search') {
+        return Response.json({ results: url.searchParams.get('target') === 'files' ? [{ kind: 'file', title: 'gone.md', url: '', snippet: 'x', score: 1, filePath: '/home/user/vault/gone.md', fileName: 'gone.md', startLine: 1, endLine: 2 }] : [] })
+      }
+      if (url.pathname === '/api/knowledge/file') return Response.json({ error: 'file not found' }, { status: 404 })
+      return Response.json({}, { status: 404 })
+    }) as typeof fetch
+    const server = createMcpServer({ appUrl: 'http://127.0.0.1:5273', fetch: fetchImpl, version: 'test' })
+    const found = await call(server, 'keepindex_search', { query: 'gone' })
+    const read = await call(server, 'keepindex_read', { id: found.result.structuredContent.hits[0].id })
+    expect(read.result.isError).toBe(true)
+    expect(read.result.content[0]!.text).toContain('KeepIndex: file not found')
+    expect(JSON.stringify(read.result)).not.toContain('/home/user')
+  })
+
   it('returns a web hit as a URL without fetching it, and reads saved passages', async () => {
     const { server, calls } = fakeApp()
     const web = await call(server, 'keepindex_search', { query: 'page', sources: ['web'] })
