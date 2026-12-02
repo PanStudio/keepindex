@@ -4,6 +4,7 @@ import {
   KEEPINDEX_VERSION,
   composeSignalPolicy,
   formatPlainStatus,
+  formatVersionReport,
   inspectDatabasePath,
   isValidInferenceUrl,
   parseCliArgs,
@@ -100,6 +101,25 @@ describe('keepidx configuration precedence and safety', () => {
     })
     expect(inspectDatabasePath(`${cwd}/server/keepindex.txt`).ok).toBe(false)
     expect(inspectDatabasePath(`${cwd}/server/keepindex.sqlite`).ok).toBe(true)
+  })
+})
+
+describe('formatVersionReport', () => {
+  test('reports a prerelease server as older than the matching CLI release', () => {
+    expect(formatVersionReport(`${KEEPINDEX_VERSION}-rc.1`))
+      .toContain('the server is older than this CLI. Rebuild and restart it')
+  })
+
+  test('treats build metadata as equal in precedence', () => {
+    const report = formatVersionReport(`${KEEPINDEX_VERSION}+abc`)
+    expect(report).toContain('Run the same release for both.')
+    expect(report).not.toMatch(/older|newer/)
+  })
+
+  test('gives no ordering direction for an unparsable server version', () => {
+    const report = formatVersionReport('not-semver')
+    expect(report).toContain(`server version not-semver differs from CLI version ${KEEPINDEX_VERSION}`)
+    expect(report).not.toMatch(/older|newer/)
   })
 })
 
