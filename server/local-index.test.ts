@@ -312,3 +312,11 @@ describe('editor line numbering', () => {
     expect(chunks.map((chunk) => [chunk.startLine, chunk.endLine])).toEqual([[1, 2], [2, 2]])
   })
 })
+
+describe('chunkText boundaries at whitespace-only lines', () => {
+  it('ends a chunk at a whitespace-only line in a non-HTML file once the target size is reached', () => {
+    const text = `${'a'.repeat(950)}\n   \n${'b'.repeat(10)}\n`
+    const chunks = chunkText(text, 900, 140, 'notes.md')
+    expect(chunks[0]).toEqual({ content: 'a'.repeat(950), startLine: 1, endLine: 1 })
+  })
+})
