@@ -214,15 +214,13 @@ export function createMcpServer(options: McpServerOptions) {
     const startLine = boundedInt(args.startLine, hit.startLine, 1, Number.MAX_SAFE_INTEGER)
     const endLine = boundedInt(args.endLine, Math.max(hit.endLine, startLine), startLine, startLine + READ_LINES - 1)
     const params = new URLSearchParams({ path: hit.filePath, startLine: String(startLine), endLine: String(endLine) })
-    const file = await api<{ fileName?: string; startLine?: number; endLine?: number; totalLines?: number; content?: string }>(`/api/knowledge/file?${params}`)
-    const first = file.startLine ?? startLine
-    const body = (file.content ?? '').split('\n')
-    const last = file.endLine ?? first + body.length - 1
-    const total = file.totalLines ?? last
+    const file = await api<{ fileName: string; startLine: number; endLine: number; totalLines: number; content: string }>(`/api/knowledge/file?${params}`)
+    const { startLine: first, endLine: last, totalLines: total, fileName } = file
+    const body = file.content.split('\n')
     const width = String(last).length
     const numbered = body.map((line, index) => `${String(first + index).padStart(width, ' ')} | ${line}`).join('\n')
-    const header = `${file.fileName ?? 'file'} lines ${first}-${last} of ${total} (cite as ${file.fileName ?? 'file'}:<line>)`
-    return textResult(`${header}\n\n${numbered}`, { kind: 'local', fileName: file.fileName, startLine: first, endLine: last, totalLines: total })
+    const header = `${fileName} lines ${first}-${last} of ${total} (cite as ${fileName}:<line>)`
+    return textResult(`${header}\n\n${numbered}`, { kind: 'local', fileName, startLine: first, endLine: last, totalLines: total })
   }
 
   async function recall(args: Record<string, unknown>): Promise<ToolResult> {
