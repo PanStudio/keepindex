@@ -679,3 +679,15 @@ describe('SearchProviderRegistry breaker and the shared request clock', () => {
     expect(outcome && !outcome.ok && outcome.kind).toBe('circuit-open')
   })
 })
+
+describe('SearchProviderRegistry connection check deadline', () => {
+  test('a provider check that never answers ends as a timeout at the check deadline', async () => {
+    const hung = { ...createMockProvider({ id: 'hung' }), check: () => new Promise<never>(() => {}) }
+    const registry = new SearchProviderRegistry([hung], createEmptyProviderStore(), undefined, { checkTimeoutMs: 100 })
+    const startedAt = Date.now()
+    const result = await registry.check('hung')
+    expect(Date.now() - startedAt).toBeLessThan(1000)
+    expect(result.ok).toBe(false)
+    expect(!result.ok && result.kind).toBe('timeout')
+  })
+})

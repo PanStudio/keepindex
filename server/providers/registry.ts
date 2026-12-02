@@ -116,6 +116,8 @@ export type RegistryOptions = {
   cacheTtlMs?: number
   maxCacheEntries?: number
   concurrencyLimit?: number
+  /** Bound on one connection check, so a never-answering host cannot hang it. */
+  checkTimeoutMs?: number
 }
 
 export type ProviderPlan = SearchProvider[] & {
@@ -133,6 +135,7 @@ export class SearchProviderRegistry {
   private readonly circuitCooldownMs: number
   private readonly cacheTtlMs: number
   private readonly concurrencyLimit: number
+  private readonly checkTimeoutMs: number
   private readonly cache: LruCache<string, ProviderSuccess>
   private persistTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -166,6 +169,7 @@ export class SearchProviderRegistry {
     this.circuitCooldownMs = options?.circuitCooldownMs ?? 60_000
     this.cacheTtlMs = options?.cacheTtlMs ?? 10 * 60_000
     this.concurrencyLimit = options?.concurrencyLimit ?? 2
+    this.checkTimeoutMs = options?.checkTimeoutMs ?? 5_000
     this.cache = new LruCache(options?.maxCacheEntries ?? 200)
 
     checkSearxngSettingsStartup()
@@ -378,7 +382,19 @@ export class SearchProviderRegistry {
       }
     }
     const config = this.getProviderConfig(provider)
-    const result = await provider.check(config, this.context)
+    const startedAt = this.context.now()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const result = await Promise.race([
+      Promise.resolve().then(() => provider.check(config, this.context)),
+      new Promise<ProviderCheckResult>((resolve) => {
+        timer = setTimeout(() => resolve({
+          ok: false,
+          kind: 'timeout',
+          detail: `${provider.identity.label || provider.identity.id} did not answer within ${Math.round(this.checkTimeoutMs / 1000)}s`,
+          latencyMs: this.context.now() - startedAt,
+        }), this.checkTimeoutMs)
+      }),
+    ]).finally(() => clearTimeout(timer))
     this.lastChecks.set(providerId, { ...result, at: this.context.now() })
     return result
   }
