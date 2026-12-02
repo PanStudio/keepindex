@@ -289,6 +289,9 @@ describe('editor line numbering', () => {
   it('does not count the empty line after a final newline', () => {
     expect(editorLines('a\nb\n')).toEqual(['a', 'b'])
     expect(editorLines('a\nb')).toEqual(['a', 'b'])
+    expect(editorLines('a\rb\r')).toEqual(['a', 'b'])
+    expect(editorLines('a\r\nb\r\n')).toEqual(['a', 'b'])
+    expect(chunkText('a\rb\r').at(-1)?.endLine).toBe(editorLines('a\rb\r').length)
     expect(editorLines('a\n\n')).toEqual(['a', ''])
     expect(editorLines('')).toEqual([''])
   })

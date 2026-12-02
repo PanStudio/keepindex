@@ -149,7 +149,8 @@ export function cleanKnowledgeText(text: string, fileName = ''): string {
 
 /** Lines as an editor numbers them: a final newline ends the last line, it does not start a new one. */
 export function editorLines(text: string): string[] {
-  const lines = text.split('\n')
+  // Same line endings as chunkText, so a CR-only or CRLF file numbers the same in reads and hits.
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
   return lines
 }
