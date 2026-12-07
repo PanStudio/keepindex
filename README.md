@@ -236,6 +236,12 @@ Settings contains local state export, restore, and reset controls. Exports can c
 * [Portability and Boundary Brief](docs/PORTABILITY-BRIEF.md): single-computer architecture and deployment invariants.
 * [Roadmap](docs/ROADMAP.md): delivered hardening items and future engineering milestones.
 
-Copyright 2026 PanStudio. Licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+## Citing
 
-Part of Anthony Kougkas's agentic engineering work: [akougkas.io/work/agentic-engineering](https://akougkas.io/work/agentic-engineering/)
+To cite KeepIndex in your work, use GitHub's **Cite this repository** button on [the repository page](https://github.com/PanStudio/keepindex). It gives APA and BibTeX entries from the repository's `CITATION.cff`.
+
+## License
+
+Copyright 2026 Anthony Kougkas. Licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Part of PanStudio. Questions: contact@pancode.dev
