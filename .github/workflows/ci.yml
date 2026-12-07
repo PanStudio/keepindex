@@ -39,6 +39,14 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: CITATION.cff matches the release version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          grep -qx "version: \"${version}\"" CITATION.cff || {
+            echo "::error::set version and date-released in CITATION.cff for ${version}"
+            exit 1
+          }
+
       - name: Typecheck
         run: bun run typecheck
 
