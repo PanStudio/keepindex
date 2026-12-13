@@ -30,6 +30,18 @@ describe('current project evidence within selected roots', () => {
     expect(refreshed[0].content).not.toContain('2.8.1')
   })
 
+  it('cites editor line numbers for a final newline and CR-only line endings', async () => {
+    const root = await fixture()
+    const repo = join(root.path, 'widget-tool')
+    await mkdir(repo)
+    await writeFile(join(repo, 'CHANGELOG.md'), '# Changes\n\n## 2.8.1\nSafer keys.\n')
+    await writeFile(join(repo, 'README.md'), '# Widget Tool\rA workflow tool.\rMore.\r')
+    const [changelog, readme] = await readCurrentProjectEvidence('widget-tool release', [root])
+    expect([changelog.startLine, changelog.endLine]).toEqual([1, 4])
+    expect([readme.startLine, readme.endLine]).toEqual([1, 3])
+    expect(readme.content).toBe('# Widget Tool\nA workflow tool.\nMore.')
+  })
+
   it('does not follow project or document symlinks outside selected roots', async () => {
     const root = await fixture(), outside = await fixture()
     await writeFile(join(outside.path, 'README.md'), 'Private outside content')

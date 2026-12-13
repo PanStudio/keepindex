@@ -1,6 +1,6 @@
 import { isLoopbackHostname, requireLocalSearchEndpoint } from '../server/local-service-policy'
 import { spawn, spawnSync } from 'node:child_process'
-import { accessSync, constants, existsSync, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, extname, parse as parsePath, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +11,8 @@ import {
   type InferenceAdapter,
 } from '../server/inference-endpoint-policy'
 
-export const KEEPINDEX_VERSION = '1.3.0'
+import { KEEPINDEX_VERSION } from '../shared/version'
+export { KEEPINDEX_VERSION }
 export const DEFAULT_KEEPINDEX_URL = 'http://localhost:5173'
 export const DEFAULT_SEARXNG_URL = 'http://127.0.0.1:8888'
 export const DEFAULT_LLM_URL = 'http://127.0.0.1:8080'
@@ -68,7 +69,7 @@ export type CliDependencies = {
   writeErr?: (text: string) => void
   fetch?: FetchLike
   commandVersion?: (command: string, args: string[]) => CommandResult
-  probeUrl?: (url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect']) => Promise<boolean>
+  probeUrl?: (url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect'], timeoutMs?: number) => Promise<boolean>
   probePort?: (port: number) => Promise<PortState>
   runCompose?: (projectRoot: string, detached: boolean) => Promise<number>
   openUrl?: (url: string, platform: NodeJS.Platform) => Promise<boolean>
@@ -396,6 +397,53 @@ export function formatPlainStatus(status: KeepIndexStatus): string {
   ].join('\n') + '\n'
 }
 
+export function serverVersionOf(payload: unknown): string | null {
+  return isRecord(payload) && typeof payload.version === 'string' && payload.version ? payload.version : null
+}
+
+export function formatVersionReport(serverVersion: string | null): string {
+  if (serverVersion === null) {
+    return `Server version: unknown\nWarning: the server did not report a version; it may be older than this CLI ${KEEPINDEX_VERSION}. If it is, rebuild and restart it.\n`
+  }
+  const line = `Server version: ${serverVersion}\n`
+  if (serverVersion === KEEPINDEX_VERSION) return line
+  const order = compareVersions(serverVersion, KEEPINDEX_VERSION)
+  const head = `${line}Warning: server version ${serverVersion} differs from CLI version ${KEEPINDEX_VERSION}`
+  if (order !== null && order < 0) return `${head}; the server is older than this CLI. Rebuild and restart it (for example, rebuild the Docker image after an upgrade).\n`
+  if (order !== null && order > 0) return `${head}; the server is newer than this CLI. Update keepidx to match the server.\n`
+  return `${head}. Run the same release for both.\n`
+}
+
+/** SemVer precedence of the major.minor.patch core and prerelease; build metadata is ignored. null when either is not SemVer. */
+function compareVersions(a: string, b: string): number | null {
+  const parse = (v: string) => /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(v)
+  const ma = parse(a)
+  const mb = parse(b)
+  if (!ma || !mb) return null
+  for (let i = 1; i <= 3; i++) {
+    const d = Number(ma[i]) - Number(mb[i])
+    if (d !== 0) return d
+  }
+  const pa = ma[4]
+  const pb = mb[4]
+  if (pa === pb) return 0
+  if (pa === undefined) return 1
+  if (pb === undefined) return -1
+  const xa = pa.split('.')
+  const xb = pb.split('.')
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    if (xa[i] === undefined) return -1
+    if (xb[i] === undefined) return 1
+    const na = /^\d+$/.test(xa[i]) ? Number(xa[i]) : null
+    const nb = /^\d+$/.test(xb[i]) ? Number(xb[i]) : null
+    if (na !== null && nb !== null) { if (na !== nb) return na - nb; continue }
+    if (na !== null) return -1
+    if (nb !== null) return 1
+    if (xa[i] !== xb[i]) return xa[i] < xb[i] ? -1 : 1
+  }
+  return 0
+}
+
 function appendEndpoint(base: string, pathname: string): string {
   return `${base.replace(/\/+$/, '')}/${pathname.replace(/^\/+/, '')}`
 }
@@ -425,9 +473,11 @@ function defaultCommandVersion(command: string, args: string[]): CommandResult {
   return { ok: true, detail: firstLine || 'available' }
 }
 
-async function defaultProbeUrl(fetcher: FetchLike, url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect']): Promise<boolean> {
+export const KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS = 10_000
+
+async function defaultProbeUrl(fetcher: FetchLike, url: string, headers?: Record<string, string>, redirect?: RequestInit['redirect'], timeoutMs = 2500): Promise<boolean> {
   try {
-    return (await fetchWithTimeout(fetcher, url, 2500, headers, redirect)).ok
+    return (await fetchWithTimeout(fetcher, url, timeoutMs, headers, redirect)).ok
   } catch {
     return false
   }
@@ -595,6 +645,35 @@ async function defaultOpenUrl(url: string, platform: NodeJS.Platform): Promise<b
   return false
 }
 
+/** Assignments in the cwd .env, used only to compare against the effective value; never printed. */
+export function readDotEnvEntries(cwd: string): Map<string, string> {
+  const entries = new Map<string, string>()
+  let text: string
+  try { text = readFileSync(resolve(cwd, '.env'), 'utf8') } catch { return entries }
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line)
+    if (!match?.[1]) continue
+    let value = (match[2] ?? '').trim()
+    const quoted = /^(['"])(.*?)\1(?:\s+#.*)?$/.exec(value)
+    value = quoted ? (quoted[2] ?? '') : value.replace(/\s+#.*$/, '')
+    entries.set(match[1], value)
+  }
+  return entries
+}
+
+export function describeSource(
+  env: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+  dotEnv: ReadonlyMap<string, string>,
+  flag?: string,
+): string {
+  if (flag !== undefined) return '--url flag'
+  const name = names.find((n) => env[n]?.trim())
+  if (!name) return 'built-in default'
+  // A shell export overrides .env in bun, so .env is the source only when its value is the effective one.
+  return dotEnv.get(name)?.trim() === env[name]?.trim() ? `.env file in working directory (${name})` : `process environment (${name})`
+}
+
 type DoctorLevel = 'ok' | 'warn' | 'fail'
 type DoctorCheck = { level: DoctorLevel; label: string; detail: string }
 
@@ -610,7 +689,7 @@ async function runDoctor(
   fetcher: FetchLike,
 ): Promise<{ code: number; output: string }> {
   const commandVersion = dependencies.commandVersion ?? defaultCommandVersion
-  const probeUrl = dependencies.probeUrl ?? ((url, headers, redirect) => defaultProbeUrl(fetcher, url, headers, redirect))
+  const probeUrl = dependencies.probeUrl ?? ((url, headers, redirect, timeoutMs) => defaultProbeUrl(fetcher, url, headers, redirect, timeoutMs))
   const probePort = dependencies.probePort ?? defaultProbePort
   const checks: DoctorCheck[] = []
 
@@ -633,19 +712,21 @@ async function runDoctor(
     detail: compose.ok ? (compose.detail ?? 'available') : 'docker compose plugin not found',
   })
 
+  const dotEnv = readDotEnvEntries(cwd)
+  const src = (names: readonly string[], flag?: string) => ` [source: ${describeSource(env, names, dotEnv, flag)}]`
   let appUrl: string | null = null
   let searxngUrl: string | null = null
   let llmUrl: string | null = null
   let inferenceAdapter: InferenceAdapter | null = null
   try {
     appUrl = resolveKeepIndexUrl(parsed.url, env)
-    checks.push({ level: 'ok', label: 'KeepIndex URL', detail: safeUrlForDisplay(appUrl) })
+    checks.push({ level: 'ok', label: 'KeepIndex URL', detail: safeUrlForDisplay(appUrl) + src(['KEEPINDEX_URL'], parsed.url) })
   } catch {
     checks.push({ level: 'fail', label: 'KeepIndex URL', detail: 'invalid local HTTP(S) endpoint' })
   }
   try {
     searxngUrl = requireLocalSearchEndpoint(resolveProviderUrl(env, 'SEARXNG_URL'))
-    checks.push({ level: 'ok', label: 'SearXNG URL', detail: safeUrlForDisplay(searxngUrl) })
+    checks.push({ level: 'ok', label: 'SearXNG URL', detail: safeUrlForDisplay(searxngUrl) + src(['SEARXNG_URL']) })
   } catch {
     checks.push({ level: 'fail', label: 'SearXNG URL', detail: 'invalid HTTP(S) endpoint' })
   }
@@ -672,7 +753,7 @@ async function runDoctor(
       })
       llmUrl = null
     } else {
-      checks.push({ level: 'ok', label: 'Inference URL', detail: safeUrlForDisplay(llmUrl) })
+      checks.push({ level: 'ok', label: 'Inference URL', detail: safeUrlForDisplay(llmUrl) + src(['LLM_URL']) })
     }
   } catch {
     checks.push({ level: 'fail', label: 'Inference URL', detail: 'invalid HTTP(S) inference endpoint' })
@@ -688,9 +769,12 @@ async function runDoctor(
 
   const llmApiKey = env.LLM_API_KEY?.trim()
 
-  type EndpointEntry = { label: string; base: string; probes: string[]; headers?: Record<string, string>; redirect?: RequestInit['redirect'] }
+  type EndpointEntry = { label: string; base: string; probes: string[]; headers?: Record<string, string>; redirect?: RequestInit['redirect']; timeoutMs?: number }
   const endpoints: EndpointEntry[] = []
-  if (appUrl) endpoints.push({ label: 'KeepIndex port', base: appUrl, probes: [appendEndpoint(appUrl, '/api/health')] })
+  // /api/health probes the AI and SearXNG hosts in parallel, each for up to 2.5s,
+  // plus the knowledge load, so a probe that gives up at 2.5s reports a running,
+  // degraded KeepIndex as down.
+  if (appUrl) endpoints.push({ label: 'KeepIndex port', base: appUrl, probes: [appendEndpoint(appUrl, '/api/health')], timeoutMs: KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS })
   if (searxngUrl) endpoints.push({ label: 'SearXNG port', base: searxngUrl, probes: [appendEndpoint(searxngUrl, '/healthz')], redirect: 'error' })
   if (llmUrl && inferenceAdapter) {
     endpoints.push({
@@ -707,7 +791,7 @@ async function runDoctor(
   const reachability = new Map<string, boolean>()
   for (const endpoint of endpoints) {
     for (const probe of endpoint.probes) {
-      const reachable = await probeUrl(probe, endpoint.headers, endpoint.redirect)
+      const reachable = await probeUrl(probe, endpoint.headers, endpoint.redirect, endpoint.timeoutMs)
       reachability.set(probe, reachable)
       if (reachable) break
     }
@@ -721,7 +805,9 @@ async function runDoctor(
     const state = await probePort(port)
     const reachable = endpoint.probes.some((probe) => reachability.get(probe) === true)
     if (state === 'available') {
-      checks.push({ level: 'ok', label: endpoint.label, detail: `${port} available` })
+      // A free port is what keepidx start needs, but it also means nothing is
+      // serving there; say so instead of a bare "available" next to "unreachable".
+      checks.push({ level: 'ok', label: endpoint.label, detail: `${port} free; nothing is listening there yet` })
     } else if (state === 'occupied' && reachable) {
       checks.push({ level: 'ok', label: endpoint.label, detail: `${port} in use by a responding service` })
     } else if (state === 'unavailable') {
@@ -826,8 +912,14 @@ export async function runCli(argv: string[], dependencies: CliDependencies = {})
         }
         return 1
       }
-      const status = shapeHealthStatus(await response.json(), appUrl)
-      writeOut(parsed.json ? `${JSON.stringify(status)}\n` : formatPlainStatus(status))
+      const payload: unknown = await response.json()
+      const status = shapeHealthStatus(payload, appUrl)
+      const serverVersion = serverVersionOf(payload)
+      if (parsed.json) {
+        writeOut(`${JSON.stringify({ ...status, serverVersion, cliVersion: KEEPINDEX_VERSION, versionMismatch: serverVersion !== KEEPINDEX_VERSION })}\n`)
+      } else {
+        writeOut(formatPlainStatus(status) + formatVersionReport(serverVersion))
+      }
       return 0
     } catch {
       if (parsed.json) {

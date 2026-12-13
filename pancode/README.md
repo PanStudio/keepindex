@@ -18,6 +18,8 @@ declaring the bundled `server.mjs` MCP server, and one Agent Skill,
 | `keepindex_recall` | Matches in saved Collections |
 | `keepindex_status` | Health, reasons when degraded, indexed resources |
 
+`keepindex_status` also reports the server version from `/api/health` and warns when it differs from this CLI.
+
 All four are read-only. Hits carry session-scoped opaque ids, never local file
 paths. The server only talks to KeepIndex on loopback (`KEEPINDEX_URL`,
 default `http://127.0.0.1:5173`) and refuses any other address.
@@ -31,11 +33,25 @@ or newer.
 ## Use it
 
 PanCode: install the plugin, then trust its server with loopback access to
-KeepIndex:
+KeepIndex. From a KeepIndex checkout, install this folder for the project:
 
 ```sh
+pancode hub install ./pancode --project
 pancode mcp trust keepindex --allow 127.0.0.1:5173
 ```
+
+KeepIndex on another port: the server reads `KEEPINDEX_URL` from PanCode's
+own environment (it is listed in `envVars`), and without it targets
+`http://127.0.0.1:5173`. Export it before starting PanCode and allow that
+port instead:
+
+```sh
+export KEEPINDEX_URL=http://127.0.0.1:5273
+pancode mcp trust keepindex --allow 127.0.0.1:5273
+```
+
+Check with `keepindex_status` that the resources listed are the instance you
+meant.
 
 Claude Code reads `.mcp.json` from the plugin root. Codex:
 

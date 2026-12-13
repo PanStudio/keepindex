@@ -135,3 +135,19 @@ describe('GitHub Releases Adapter Specifics', () => {
     expect(getCapturedHeaders().Authorization).toBe('Bearer ghp_secret_token_value_987')
   })
 })
+
+test('GitHub connection check gives up on a host that never answers', async () => {
+  const provider = new GitHubReleasesProvider()
+  const context: ProviderContext = {
+    fetch: ((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+    })) as typeof fetch,
+    now: () => Date.now(),
+    log: () => {},
+  }
+  const startedAt = Date.now()
+  const result = await provider.check(provider.defaultConfig(), context)
+  expect(result.ok).toBe(false)
+  expect(result.ok ? null : result.kind).toBe('timeout')
+  expect(Date.now() - startedAt).toBeLessThan(4000)
+}, 8000)

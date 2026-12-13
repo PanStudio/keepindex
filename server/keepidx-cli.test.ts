@@ -4,11 +4,13 @@ import {
   KEEPINDEX_VERSION,
   composeSignalPolicy,
   formatPlainStatus,
+  formatVersionReport,
   inspectDatabasePath,
   isValidInferenceUrl,
   parseCliArgs,
   resolveDatabasePath,
   resolveKeepIndexUrl,
+  KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS,
   runCli,
   shapeHealthStatus,
 } from '../cli'
@@ -102,6 +104,25 @@ describe('keepidx configuration precedence and safety', () => {
   })
 })
 
+describe('formatVersionReport', () => {
+  test('reports a prerelease server as older than the matching CLI release', () => {
+    expect(formatVersionReport(`${KEEPINDEX_VERSION}-rc.1`))
+      .toContain('the server is older than this CLI. Rebuild and restart it')
+  })
+
+  test('treats build metadata as equal in precedence', () => {
+    const report = formatVersionReport(`${KEEPINDEX_VERSION}+abc`)
+    expect(report).toContain('Run the same release for both.')
+    expect(report).not.toMatch(/older|newer/)
+  })
+
+  test('gives no ordering direction for an unparsable server version', () => {
+    const report = formatVersionReport('not-semver')
+    expect(report).toContain(`server version not-semver differs from CLI version ${KEEPINDEX_VERSION}`)
+    expect(report).not.toMatch(/older|newer/)
+  })
+})
+
 describe('keepidx status output', () => {
   test('shapes the existing health response deterministically', () => {
     const shaped = shapeHealthStatus(HEALTH_PAYLOAD, 'http://localhost:5173')
@@ -132,8 +153,70 @@ describe('keepidx status output', () => {
     expect(code).toBe(0)
     expect(requestedUrl).toBe('http://localhost:7000/api/health')
     expect(output.stderr()).toBe('')
-    expect(JSON.parse(output.stdout())).toEqual(shapeHealthStatus(HEALTH_PAYLOAD, 'http://localhost:7000'))
+    expect(JSON.parse(output.stdout())).toEqual({
+      ...shapeHealthStatus(HEALTH_PAYLOAD, 'http://localhost:7000'),
+      serverVersion: null,
+      cliVersion: KEEPINDEX_VERSION,
+      versionMismatch: true,
+    })
     expect(output.stdout().split('\n')).toHaveLength(2)
+  })
+
+  async function statusWith(payload: unknown, args: string[] = ['status']) {
+    const output = outputHarness()
+    const code = await runCli(args, {
+      env: {},
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      fetch: async () => Response.json(payload),
+    })
+    expect(code).toBe(0)
+    return output.stdout()
+  }
+
+  test('status reports a matching server version without a warning', async () => {
+    const out = await statusWith({ ...HEALTH_PAYLOAD, version: KEEPINDEX_VERSION })
+    expect(out).toContain(`Server version: ${KEEPINDEX_VERSION}\n`)
+    expect(out).not.toContain('Warning')
+  })
+
+  test('status warns when the server version differs', async () => {
+    const out = await statusWith({ ...HEALTH_PAYLOAD, version: '0.0.1' })
+    expect(out).toContain('Server version: 0.0.1')
+    expect(out).toContain(`Warning: server version 0.0.1 differs from CLI version ${KEEPINDEX_VERSION}; the server is older than this CLI. Rebuild and restart it`)
+  })
+
+  test('status warns when the server version is missing without claiming why', async () => {
+    const out = await statusWith(HEALTH_PAYLOAD)
+    expect(out).toContain('Server version: unknown')
+    expect(out).toContain(`Warning: the server did not report a version; it may be older than this CLI ${KEEPINDEX_VERSION}.`)
+    expect(out).not.toContain('predates')
+  })
+
+  test('status tells the user to update the CLI when the server is newer', async () => {
+    const out = await statusWith({ ...HEALTH_PAYLOAD, version: '99.0.0' })
+    expect(out).toContain('the server is newer than this CLI. Update keepidx to match the server.')
+    expect(out).not.toContain('Rebuild')
+  })
+
+  test('status orders versions by SemVer precedence', async () => {
+    const [maj, min, pat] = KEEPINDEX_VERSION.split('.').map(Number)
+    const pre = await statusWith({ ...HEALTH_PAYLOAD, version: `${KEEPINDEX_VERSION}-1` })
+    expect(pre).toContain('the server is older than this CLI')
+    const build = await statusWith({ ...HEALTH_PAYLOAD, version: `${KEEPINDEX_VERSION}+build.7` })
+    expect(build).not.toMatch(/older|newer/)
+    expect(build).toContain('Run the same release for both.')
+    const nextPatch = await statusWith({ ...HEALTH_PAYLOAD, version: `${maj}.${min}.${pat + 1}` })
+    expect(nextPatch).toContain('newer')
+    const junk = await statusWith({ ...HEALTH_PAYLOAD, version: 'dev' })
+    expect(junk).not.toMatch(/older|newer/)
+  })
+
+  test('status --json includes version fields', async () => {
+    const same = JSON.parse(await statusWith({ ...HEALTH_PAYLOAD, version: KEEPINDEX_VERSION }, ['status', '--json']))
+    expect(same).toMatchObject({ serverVersion: KEEPINDEX_VERSION, cliVersion: KEEPINDEX_VERSION, versionMismatch: false, status: 'degraded' })
+    const diff = JSON.parse(await statusWith({ ...HEALTH_PAYLOAD, version: '9.9.9' }, ['status', '--json']))
+    expect(diff).toMatchObject({ serverVersion: '9.9.9', versionMismatch: true })
   })
 
   test('status failures are concise and return a failure exit code', async () => {
@@ -327,6 +410,47 @@ describe('keepidx command behavior', () => {
     expect(output.stdout()).toContain('[ok] Inference provider: openai-compatible')
   })
 
+  test('doctor waits long enough for a degraded KeepIndex health check', async () => {
+    // A cold /api/health probes unreachable dependencies in parallel for up to 2.5s,
+    // plus the knowledge load; a 2.5s budget reported a running instance as down.
+    const output = outputHarness()
+    const timeouts = new Map<string, number | undefined>()
+    await runCli(['doctor', '--url', 'http://127.0.0.1:5273'], {
+      env: { SEARXNG_URL: 'http://127.0.0.1:5279', LLM_URL: 'http://127.0.0.1:5279' },
+      cwd: process.cwd(),
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      commandVersion: () => ({ ok: true, detail: 'available' }),
+      probePort: async () => 'occupied',
+      probeUrl: async (url, _headers, _redirect, timeoutMs) => {
+        timeouts.set(url, timeoutMs)
+        return url.endsWith('/api/health')
+      },
+    })
+    expect(timeouts.get('http://127.0.0.1:5273/api/health')).toBe(KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS)
+    expect(KEEPINDEX_HEALTH_PROBE_TIMEOUT_MS).toBeGreaterThanOrEqual(5000)
+    // Dependency probes keep the default short budget.
+    expect(timeouts.get('http://127.0.0.1:5279/healthz')).toBeUndefined()
+    expect(output.stdout()).toContain('[ok] KeepIndex API: reachable')
+    expect(output.stdout()).toContain('[ok] KeepIndex port: 5273 in use by a responding service')
+  })
+
+  test('doctor does not call a free dependency port "available" beside an unreachable service', async () => {
+    const output = outputHarness()
+    await runCli(['doctor', '--url', 'http://127.0.0.1:5273'], {
+      env: { SEARXNG_URL: 'http://127.0.0.1:5279', LLM_URL: 'http://127.0.0.1:5280' },
+      cwd: process.cwd(),
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      commandVersion: () => ({ ok: true, detail: 'available' }),
+      probePort: async () => 'available',
+      probeUrl: async () => false,
+    })
+    expect(output.stdout()).toContain('[ok] SearXNG port: 5279 free; nothing is listening there yet')
+    expect(output.stdout()).toContain('[warn] SearXNG: unreachable')
+    expect(output.stdout()).not.toContain('5279 available')
+  })
+
   test('doctor auto-detects either bounded local inference protocol', async () => {
     const output = outputHarness()
     const probes: string[] = []
@@ -404,6 +528,49 @@ describe('keepidx command behavior', () => {
     })
     expect(code).toBe(2)
     expect(output.stderr()).toContain('unknown command: not-a-command')
+  })
+})
+
+describe('keepidx doctor endpoint sources', () => {
+  async function doctorIn(cwd: string, argv: string[], env: Record<string, string>) {
+    const output = outputHarness()
+    await runCli(argv, {
+      env,
+      cwd,
+      writeOut: output.writeOut,
+      writeErr: output.writeErr,
+      commandVersion: () => ({ ok: true, detail: 'available' }),
+      probePort: async () => 'available',
+      probeUrl: async () => false,
+    })
+    return output.stdout()
+  }
+
+  test('reports flag, environment, dotenv file, and default origins without values', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'keepidx-doctor-'))
+    try {
+      writeFileSync(join(dir, '.env'), 'LLM_URL=http://127.0.0.1:9999\nSEARXNG_URL="http://127.0.0.1:8877" # local\n')
+      const out = await doctorIn(dir, ['doctor', '--url', 'http://localhost:9000'], {
+        LLM_URL: 'http://127.0.0.1:9999',
+        SEARXNG_URL: 'http://127.0.0.1:8899',
+      })
+      expect(out).toContain('KeepIndex URL: http://localhost:9000 [source: --url flag]')
+      expect(out).toContain('Inference URL: http://127.0.0.1:9999 [source: .env file in working directory (LLM_URL)]')
+      expect(out).toContain('SearXNG URL: http://127.0.0.1:8899 [source: process environment (SEARXNG_URL)]')
+      const bare = await doctorIn(dir, ['doctor'], {})
+      expect(bare).toContain('KeepIndex URL: http://localhost:5173 [source: built-in default]')
+      expect(bare).toContain('SearXNG URL: http://127.0.0.1:8888 [source: built-in default]')
+      const overridden = await doctorIn(dir, ['doctor'], { LLM_URL: 'http://127.0.0.1:7777' })
+      expect(overridden).toContain('Inference URL: http://127.0.0.1:7777 [source: process environment (LLM_URL)]')
+      expect(overridden).not.toContain('9999')
+      const quoted = await doctorIn(dir, ['doctor'], { SEARXNG_URL: 'http://127.0.0.1:8877' })
+      expect(quoted).toContain('SearXNG URL: http://127.0.0.1:8877 [source: .env file in working directory (SEARXNG_URL)]')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

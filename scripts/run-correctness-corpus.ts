@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSyn
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CORRECTNESS_CORPUS, type CorrectnessCorpusCase } from '../server/correctness-corpus'
+import { streamFailure } from './corpus-stream-error'
+import { recordFetchFailure } from './corpus-record-error'
 import {
   gradeAnswer,
   gradeRetrieval,
@@ -102,6 +104,7 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
   const eventTypes = new Set<string>()
   let planCount: number | null = null
   let streamedPack: CorpusSourcePack | null = null
+  let streamError: string | null = null
   const startedAt = Date.now()
   const controller = new AbortController()
   const signal = AbortSignal.any([AbortSignal.timeout(entry.timeoutMs), controller.signal])
@@ -119,6 +122,7 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
       onEvent: (event) => {
         if (event.requestId && event.requestId !== requestId) return
         eventTypes.add(event.type)
+        if (event.type === 'error' && streamError == null) streamError = typeof event.data === 'string' ? event.data : JSON.stringify(event.data)
         if (event.type === 'plan' && event.data && typeof event.data === 'object') {
           const subQuestions = (event.data as { subQuestions?: unknown }).subQuestions
           if (Array.isArray(subQuestions)) planCount = subQuestions.length
@@ -130,11 +134,15 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
       },
     })
   } catch (error) {
-    if (!(retrievalOnly && controller.signal.aborted)) throw error
+    if (!(retrievalOnly && controller.signal.aborted)) {
+      throw streamFailure(entry.id, streamError, error)
+    }
   }
 
   if (retrievalOnly) {
-    if (!streamedPack) throw new Error(`${entry.id}: stream ended before its source pack`)
+    if (!streamedPack) {
+      throw new Error(`${entry.id}: stream ended before its source pack${streamError ? ` (server: ${streamError})` : ''}`)
+    }
     const pack: CorpusSourcePack = streamedPack
     const retrievalFailures = gradeRetrieval(entry.expectations, pack)
     return {
@@ -151,7 +159,7 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
   }
 
   const recordResponse = await fetch(`${baseUrl}/api/queries/${encodeURIComponent(requestId)}`)
-  if (!recordResponse.ok) throw new Error(`${entry.id}: query record HTTP ${recordResponse.status}`)
+  if (!recordResponse.ok) throw new Error(recordFetchFailure(entry.id, recordResponse.status, streamError))
   const payload = await recordResponse.json() as { record: QueryRecord }
   const record = payload.record
   const pack = toCorpusPack(record.sourcePack)
@@ -180,7 +188,7 @@ async function runCase(entry: CorrectnessCorpusCase): Promise<{ result: CaseResu
   }
 }
 
-function harnessError(entry: CorrectnessCorpusCase, error: unknown): CaseResult {
+function harnessError(entry: CorrectnessCorpusCase, error: unknown, elapsedMs: number): CaseResult {
   return {
     id: entry.id,
     category: entry.category,
@@ -191,7 +199,8 @@ function harnessError(entry: CorrectnessCorpusCase, error: unknown): CaseResult 
     // A run that never produced a pack counts as a retrieval failure in tallies.
     retrievalFailures: [`harness error: ${error instanceof Error ? error.message : String(error)}`],
     outcome: 'harness-error',
-    elapsedMs: 0,
+    // A case that failed after waiting still cost that time; report it.
+    elapsedMs,
     webSources: 0,
     localSources: 0,
     citationCoveragePct: null,
@@ -258,12 +267,13 @@ if (replayDir) {
     if (runDir) mkdirSync(runDir, { recursive: true, mode: 0o700 })
     const results: CaseResult[] = []
     for (const entry of cases) {
+      const caseStartedAt = Date.now()
       try {
         const { result, saved } = await runCase(entry)
         results.push(result)
         if (runDir) writeFileSync(join(runDir, `${entry.id}.json`), JSON.stringify(saved, null, 2), { mode: 0o600 })
       } catch (error) {
-        results.push(harnessError(entry, error))
+        results.push(harnessError(entry, error, Date.now() - caseStartedAt))
       }
     }
     allResults.push(...results)

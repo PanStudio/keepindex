@@ -72,6 +72,7 @@ import {
   boundedEditDistance,
   chunkText,
   cleanKnowledgeText,
+  editorLines,
   indexDirectory,
   isObsidianRoot,
   prepareChunkForScoring,
@@ -134,6 +135,7 @@ import {
 import { hydratePublicSources } from './source-hydration'
 import { createLibraryService, type RecallCandidate } from './library'
 import { registerLibraryRoutes, type LocalExcerptState } from './library-routes'
+import { KEEPINDEX_VERSION } from '../shared/version'
 
 const app = new Hono()
 
@@ -3659,6 +3661,11 @@ async function fetchSearchResults(
   })
 }
 
+function isUnreachableSearchFailure(outcome: SearchFailure): boolean {
+  const kind = getSearchFetchMetadata(outcome).failureKind
+  return kind === 'timeout' || kind === 'unavailable' || kind === 'circuit-open'
+}
+
 async function fetchDiscoverySearchResults(
   queries: string[],
   focus: string,
@@ -3680,6 +3687,9 @@ async function fetchDiscoverySearchResults(
     outcomes.push(outcome)
     if (Array.isArray(outcome) && deriveRepositoryReleaseSeeds(boundedQueries[0] ?? '', outcome).length > 0) break
     if (signal.aborted) break
+    // An unreachable provider will not answer the next branch either; waiting
+    // out its deadline once per branch only multiplies the stall.
+    if (!Array.isArray(outcome) && isUnreachableSearchFailure(outcome)) break
   }
 
   const successful = outcomes.filter((outcome): outcome is SearchResult[] => Array.isArray(outcome))
@@ -4328,6 +4338,7 @@ app.get('/api/health', async (c) => {
 
   return c.json({
     status: reasons.length === 0 ? 'ok' : 'degraded',
+    version: KEEPINDEX_VERSION,
     degradedReasons: reasons,
     healthScore,
     retrievalProviders: {
@@ -5068,7 +5079,7 @@ app.get('/api/knowledge/file', async (c) => {
       return c.json({ error: 'Target text file exceeds the live preview limit' }, 413)
     }
     const content = await readFile(resolved.path, 'utf-8')
-    const lines = content.split('\n')
+    const lines = editorLines(content)
     const requestedStart = parseInt(c.req.query('startLine') ?? '1', 10) || 1
     const startLine = Math.min(lines.length, Math.max(1, requestedStart))
     const requestedEnd = parseInt(c.req.query('endLine') ?? `${startLine + 199}`, 10) || startLine + 199

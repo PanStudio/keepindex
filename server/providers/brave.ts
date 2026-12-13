@@ -238,6 +238,7 @@ export class BraveSearchProvider implements SearchProvider {
           'Accept': 'application/json',
           'X-Subscription-Token': apiKey,
         },
+        signal: AbortSignal.timeout(2500),
       })
 
       const latencyMs = Math.max(0, context.now() - start)
@@ -289,7 +290,7 @@ export class BraveSearchProvider implements SearchProvider {
       const latencyMs = Math.max(0, context.now() - start)
       return {
         ok: false,
-        kind: 'unavailable',
+        kind: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unavailable',
         detail: error instanceof Error ? error.message : 'Connection check failed.',
         latencyMs,
       }

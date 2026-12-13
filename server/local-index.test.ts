@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdir, mkdtemp, rename, rm, symlink, unlink, utimes, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createDatabaseService } from './database'
 import { __test__ } from './index'
@@ -8,14 +7,16 @@ import {
   LocalIndexStore,
   boundedEditDistance,
   chunkText,
+  editorLines,
   indexDirectory,
   refreshResource,
   tokenizeSearchTerms,
   type KnowledgeChunk,
 } from './local-index'
+import { testTmpRoot } from './test-tmp-root'
 
-// KeepIndex only indexes below /home or /mnt, and the refresh walks real files.
-const TEST_ROOT_PARENT = join(homedir(), '.cache', 'keepindex-tests')
+// The refresh walks real files, under a root KeepIndex accepts.
+const TEST_ROOT_PARENT = testTmpRoot()
 
 async function openStore() {
   const service = createDatabaseService({ path: ':memory:' })
@@ -281,5 +282,41 @@ describe('chunking and tokenization', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('editor line numbering', () => {
+  it('does not count the empty line after a final newline', () => {
+    expect(editorLines('a\nb\n')).toEqual(['a', 'b'])
+    expect(editorLines('a\nb')).toEqual(['a', 'b'])
+    expect(editorLines('a\rb\r')).toEqual(['a', 'b'])
+    expect(editorLines('a\r\nb\r\n')).toEqual(['a', 'b'])
+    expect(chunkText('a\rb\r').at(-1)?.endLine).toBe(editorLines('a\rb\r').length)
+    expect(editorLines('a\n\n')).toEqual(['a', ''])
+    expect(editorLines('')).toEqual([''])
+  })
+
+  it('ends the last chunk on the last line an editor shows', () => {
+    const text = '# Heron\n\nHeron listens on port 8421.\nIt caches for 90 seconds.\n'
+    const chunks = chunkText(text)
+    expect(chunks.at(-1)!.endLine).toBe(4)
+    expect(chunkText(text.slice(0, -1)).at(-1)).toEqual(chunks.at(-1)!)
+    expect(chunkText('<p>Kept</p>\n<br>', 500, 0, 'a.html').at(-1)!.endLine).toBe(2)
+    expect(chunkText('<p>Kept</p>\n<br>\n', 500, 0, 'a.html').at(-1)!.endLine).toBe(2)
+  })
+
+  it('keeps the same chunks and content when only the end coordinate changes', () => {
+    const text = `${'a'.repeat(600)}\n${'b'.repeat(600)}\n`
+    const chunks = chunkText(text, 1100, 180)
+    expect(chunks.map((chunk) => chunk.content)).toEqual(['a'.repeat(600) + '\n' + 'b'.repeat(600), 'b'.repeat(600)])
+    expect(chunks.map((chunk) => [chunk.startLine, chunk.endLine])).toEqual([[1, 2], [2, 2]])
+  })
+})
+
+describe('chunkText boundaries at whitespace-only lines', () => {
+  it('ends a chunk at a whitespace-only line in a non-HTML file once the target size is reached', () => {
+    const text = `${'a'.repeat(950)}\n   \n${'b'.repeat(10)}\n`
+    const chunks = chunkText(text, 900, 140, 'notes.md')
+    expect(chunks[0]).toEqual({ content: 'a'.repeat(950), startLine: 1, endLine: 1 })
   })
 })

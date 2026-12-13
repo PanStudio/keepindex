@@ -26,6 +26,13 @@ describe('KeepIndex Agent Plugin', () => {
     expect(readFileSync(join(plugin, 'skills/keepindex-grounded-search/SKILL.md'), 'utf8')).toContain('pancode mcp trust keepindex --allow 127.0.0.1:5173')
   })
 
+  it('tells operators how to reach KeepIndex on a non-default port', () => {
+    const readme = readFileSync(join(plugin, 'README.md'), 'utf8')
+    expect(readme).toContain('export KEEPINDEX_URL=http://127.0.0.1:5273')
+    expect(readme).toContain('pancode mcp trust keepindex --allow 127.0.0.1:5273')
+    expect(readFileSync(join(plugin, 'skills/keepindex-grounded-search/SKILL.md'), 'utf8')).toContain('`KEEPINDEX_URL`')
+  })
+
   it('declares every component it names and classifies every tool as read', async () => {
     const manifest = JSON.parse(readFileSync(join(plugin, 'plugin.json'), 'utf8'))
     expect(manifest.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')

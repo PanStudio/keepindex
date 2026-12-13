@@ -8,6 +8,7 @@
  * carry local paths: hits get session-scoped opaque ids.
  */
 import { randomUUID } from 'node:crypto'
+import { formatVersionReport, serverVersionOf } from './index'
 
 export const MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const
 
@@ -132,12 +133,20 @@ export function createMcpServer(options: McpServerOptions) {
   }
 
   async function api<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetcher(`${appUrl}${path}`, {
-      ...init,
-      headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
-      redirect: 'error',
-      signal: AbortSignal.timeout(60_000),
-    })
+    let response: Response
+    try {
+      response = await fetcher(`${appUrl}${path}`, {
+        ...init,
+        headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+        redirect: 'error',
+        signal: AbortSignal.timeout(60_000),
+      })
+    } catch (error) {
+      // Only the loopback origin is shown, never the request path or the underlying error.
+      const where = new URL(appUrl).origin
+      const why = error instanceof Error && error.name === 'TimeoutError' ? 'did not answer in time' : 'is not running or not reachable'
+      throw new Error(`KeepIndex ${why} at ${where}. Start KeepIndex, or set KEEPINDEX_URL if it listens on another port.`)
+    }
     const payload = await response.json().catch(() => ({})) as T & { error?: string }
     if (!response.ok) throw new Error(payload.error ? `KeepIndex: ${payload.error}` : `KeepIndex returned HTTP ${response.status}`)
     return payload
@@ -214,9 +223,13 @@ export function createMcpServer(options: McpServerOptions) {
     const startLine = boundedInt(args.startLine, hit.startLine, 1, Number.MAX_SAFE_INTEGER)
     const endLine = boundedInt(args.endLine, Math.max(hit.endLine, startLine), startLine, startLine + READ_LINES - 1)
     const params = new URLSearchParams({ path: hit.filePath, startLine: String(startLine), endLine: String(endLine) })
-    const file = await api<{ fileName?: string; startLine?: number; endLine?: number; totalLines?: number; content?: string }>(`/api/knowledge/file?${params}`)
-    const header = `${file.fileName ?? 'file'} lines ${file.startLine}-${file.endLine} of ${file.totalLines}`
-    return textResult(`${header}\n\n${file.content ?? ''}`, { kind: 'local', fileName: file.fileName, startLine: file.startLine, endLine: file.endLine, totalLines: file.totalLines })
+    const file = await api<{ fileName: string; startLine: number; endLine: number; totalLines: number; content: string }>(`/api/knowledge/file?${params}`)
+    const { startLine: first, endLine: last, totalLines: total, fileName } = file
+    const body = file.content.split('\n')
+    const width = String(last).length
+    const numbered = body.map((line, index) => `${String(first + index).padStart(width, ' ')} | ${line}`).join('\n')
+    const header = `${fileName} lines ${first}-${last} of ${total} (cite as ${fileName}:<line>)`
+    return textResult(`${header}\n\n${numbered}`, { kind: 'local', fileName, startLine: first, endLine: last, totalLines: total })
   }
 
   async function recall(args: Record<string, unknown>): Promise<ToolResult> {
@@ -238,18 +251,25 @@ export function createMcpServer(options: McpServerOptions) {
 
   async function status(): Promise<ToolResult> {
     const health = await api<{ status?: string; healthScore?: number; degradedReasons?: Array<{ message: string }>; aiConnectionName?: string; aiConnectionScope?: string; activeModel?: string }>('/api/health')
+    const serverVersion = serverVersionOf(health)
     const knowledge = await api<{ resources?: Array<{ label: string; mounted: boolean; fileCount: number; chunkCount: number }> }>('/api/knowledge/status').catch(() => ({ resources: [] as never[] }))
     const resources = (knowledge.resources ?? []).map((resource) => ({ label: resource.label, mounted: resource.mounted, files: resource.fileCount, chunks: resource.chunkCount }))
+    const [versionLine, warningLine] = formatVersionReport(serverVersion).trimEnd().split('\n')
+    const versionWarning = warningLine ?? null
     const summary = {
       status: health.status ?? 'unknown',
       healthScore: health.healthScore ?? null,
       reasons: (health.degradedReasons ?? []).map((reason) => reason.message),
       ai: { connection: health.aiConnectionName ?? null, scope: health.aiConnectionScope ?? null, model: health.activeModel ?? null },
       resources,
+      serverVersion,
+      versionWarning,
     }
     const text = [
       `KeepIndex is ${summary.status}${summary.healthScore == null ? '' : ` (${summary.healthScore}%)`}.`,
       ...summary.reasons.map((reason) => `- ${reason}`),
+      versionLine,
+      ...(versionWarning ? [versionWarning] : []),
       `Resources: ${resources.length ? resources.map((resource) => `${resource.label} (${resource.files} files${resource.mounted ? '' : ', not mounted'})`).join(', ') : 'none'}.`,
     ].join('\n')
     return textResult(text, summary)

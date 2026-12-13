@@ -203,7 +203,7 @@ The native CLI supports `bun run keepidx doctor`, `status`, `status --json`, `op
 
 ### Tested platforms
 
-WSL2 Docker on a Windows/WSL2 workstation (24 CPU cores, 31 GiB RAM, Bun 1.3.10) was the only environment exercised in the v1.2 benchmark evaluation suite. Other platforms have not been verified in this release.
+WSL2 Docker on a Windows/WSL2 workstation (24 CPU cores, 31 GiB RAM, Bun 1.4.00) was the only environment exercised in the v1.2 benchmark evaluation suite. Other platforms have not been verified in this release.
 
 The [v1.2 benchmark report](docs/benchmarks/2026-09-11-v1.2/README.md) details memory reduction, FTS5 query latency, and indexing performance. The earlier [local model comparison](docs/benchmarks/2026-09-11/README.md) records Hugging Face weights, Lemonade configurations, and model latency measurements.
 
@@ -228,6 +228,7 @@ Settings contains local state export, restore, and reset controls. Exports can c
 * [Collections User Guide](docs/COLLECTIONS.md): saving presets, component policies, workspace views, tags, evidence ledger, and recall.
 * [Architecture and System Design](docs/ARCHITECTURE.md): data flow, local FTS5 indexing, library storage model, and decision records.
 * [Upgrade and Recovery Guide](docs/UPGRADE.md): schema migrations, pre-migration backups, rollback, and verification steps.
+* [Release Notes v1.4.0](docs/RELEASE-NOTES-1.4.0.md): numbered agent reads, editor-accurate line ranges, no hang on an unreachable search or AI host, and doctor fixes.
 * [Release Notes v1.3](docs/RELEASE-NOTES-1.3.md): agent access over MCP, same-origin evidence, search-engine health, and known limitations.
 * [Release Notes v1.2](docs/RELEASE-NOTES-1.2.md): summary of changes, benchmark measurements, and known limitations.
 * [Search Providers Guide](docs/providers.md): provider contract, capabilities, budgets, SearXNG, Brave, and GitHub adapters.

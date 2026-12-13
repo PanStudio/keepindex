@@ -50,5 +50,8 @@ KeepIndex is healthy and why it is degraded. If the tools fail or are missing,
 tell the user that KeepIndex is not reachable: it must be running on this
 computer (`docker compose up -d` in its checkout, then
 `http://localhost:5173`), and in PanCode the server must be trusted with
-`pancode mcp trust keepindex --allow 127.0.0.1:5173`. Do not fall back to
+`pancode mcp trust keepindex --allow 127.0.0.1:5173`. For KeepIndex on
+another port, `KEEPINDEX_URL` (for example `http://127.0.0.1:5273`) must be
+set in the agent's environment and that port allowed; otherwise the server
+talks to 5173. Do not fall back to
 guessing what their notes contain.
