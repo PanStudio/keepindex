@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "keepindex": {
+      "command": "node",
+      "args": [
+        "./pancode/server.mjs"
+      ],
+      "cwd": "."
+    }
+  }
+}
