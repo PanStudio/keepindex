@@ -38,10 +38,8 @@ const { render = true, overlap = false } = Astro.props;
         <nav class="nav_menu" id="nav-menu" aria-label="Main">
           <div class="nav_menu_inner">
             <ul class="nav_links">
-              <NavLink href="/">Home</NavLink>
               <NavLink href="/features">Features</NavLink>
-              <NavLink href="/inference">AI connections</NavLink>
-              <NavLink href="/architecture">Architecture</NavLink>
+              <NavLink href="/inference">AI models</NavLink>
               <NavLink href="/docs">Docs</NavLink>
               <NavLink href="/privacy">Privacy</NavLink>
             </ul>
@@ -73,7 +71,7 @@ const { render = true, overlap = false } = Astro.props;
                 emphasis="primary"
                 class="nav_cta"
               >
-                Quickstart
+                Install
               </Button>
             </div>
           </div>
@@ -131,7 +129,7 @@ const { render = true, overlap = false } = Astro.props;
     });
 
     window
-      .matchMedia("(width >= 48rem)")
+      .matchMedia("(width >= 56rem)")
       .addEventListener("change", (event) => {
         if (event.matches) setOpen(false);
       });

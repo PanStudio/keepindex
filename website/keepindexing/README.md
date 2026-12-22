@@ -13,9 +13,9 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-Follow [AGENTS.md](AGENTS.md) and [LUMOS.md](LUMOS.md) for component and styling conventions. The design uses local Bricolage Grotesque and Figtree fonts, ink/ivory surfaces, and green accents. The interactive search example uses static sample data and never contacts a local KeepIndex installation.
+Follow [AGENTS.md](AGENTS.md) and [LUMOS.md](LUMOS.md) for component and styling conventions. The design uses local Bricolage Grotesque and Figtree fonts, ink/ivory surfaces, and green accents. The homepage captures in `src/assets/screens` come from a separate test instance with invented sample notes. Never capture a personal index.
 
-The route pages are in `src/pages`; shared guide, architecture, demo, and command components own their styles and behavior. The public site uses the Apache-2.0 KeepIndex product identity; the underlying Lumos framework retains its upstream [MIT license](LICENSE).
+The route pages are in `src/pages`; shared guide, screenshot, and command components own their styles and behavior. The public site uses the Apache-2.0 KeepIndex product identity; the underlying Lumos framework retains its upstream [MIT license](LICENSE).
 
 ## Analytics
 

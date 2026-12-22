@@ -31,7 +31,7 @@ const {
             <span class="terminal_status" role="status" aria-live="polite" />
           </>
         </div>
-        <pre>
+        <pre tabindex="0">
           <code>{code}</code>
         </pre>
       </>
@@ -69,13 +69,14 @@ const {
         padding: 0.75rem 1rem;
         border-bottom: 0.0625rem solid #ffffff20;
         color: #b4c1b5;
-        font-size: 0.75rem;
+        font-size: var(--text-small);
       }
       button {
         margin-left: auto;
         color: #62d66b;
         cursor: pointer;
-        padding: 0.3rem 0.6rem;
+        min-height: 2.75rem;
+        padding: 0.3rem 1rem;
         border: 0.0625rem solid #62d66b44;
         border-radius: 0.2rem;
       }
@@ -84,13 +85,25 @@ const {
       }
       pre {
         overflow-x: auto;
-        padding: 1.5rem;
-        font-size: 0.8rem;
-        line-height: 1.9;
-        tab-size: 2;
+        padding: 1.25rem 1rem;
+        font-size: 0.9375rem;
+        line-height: 1.7;
+        white-space: normal;
+        @media (width < 48rem) {
+          font-size: 0.875rem;
+        }
       }
       code {
-        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        display: block;
+        width: max-content;
+        font-family: var(--font-mono);
+        tab-size: 2;
+        white-space: pre;
+        @media (width < 48rem) {
+          width: auto;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
       }
     }
   }

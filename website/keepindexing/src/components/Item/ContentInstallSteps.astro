@@ -1,0 +1,62 @@
+---
+import Heading from "@/components/Typography/Heading.astro";
+import Paragraph from "@/components/Typography/Paragraph.astro";
+
+interface Props {
+  /** Set to `false` to skip rendering this component and its children. */
+  render?: boolean;
+  /** Steps in the order they happen. */
+  steps: { title: string; text: string; href: string; label: string }[];
+}
+
+const { render = true, steps } = Astro.props;
+---
+
+{
+  render && steps?.length > 0 && (
+    <ol class="installsteps_wrap">
+      {steps.map((step, index) => (
+        <li class="installsteps_item">
+          <Heading tag="h3" variant="h5">
+            {`${index + 1}. ${step.title}`}
+          </Heading>
+          <Paragraph>{step.text}</Paragraph>
+          <a class="installsteps_link" href={step.href}>
+            {step.label}
+          </a>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+<style is:global>
+  @layer components {
+    .installsteps_wrap {
+      width: 100%;
+      display: grid;
+      gap: var(--space-6) var(--site-gutter);
+      @media (width >= 48rem) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .installsteps_item {
+        display: flex;
+        flex-direction: column;
+        align-items: start;
+        gap: var(--space-3);
+        border-top: var(--border-width) solid var(--border);
+        padding-top: var(--space-5);
+      }
+      .installsteps_item > * {
+        margin: 0;
+      }
+      .installsteps_link {
+        margin-top: auto;
+        padding-block: var(--space-2);
+        text-decoration: underline;
+        text-underline-offset: 0.25em;
+      }
+    }
+  }
+</style>

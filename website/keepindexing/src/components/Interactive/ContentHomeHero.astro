@@ -1,0 +1,94 @@
+---
+import Heading from "@/components/Typography/Heading.astro";
+import Paragraph from "@/components/Typography/Paragraph.astro";
+import ContentTerminalCli from "./ContentTerminalCli.astro";
+import ContentScreenshot from "@/components/Media/ContentScreenshot.astro";
+import answer from "@/assets/screens/answer.png";
+import answerPhone from "@/assets/screens/answer-phone.png";
+import { INSTALL_COMMAND } from "@/consts.ts";
+
+interface Props {
+  /** Set to `false` to skip rendering this component and its children. */
+  render?: boolean;
+}
+
+const { render = true } = Astro.props;
+---
+
+{
+  render && (
+    <div class="homehero_wrap">
+      <div class="homehero_intro">
+        <Heading tag="h1" class="homehero_title">
+          Search your world. <em>Keep it yours.</em>
+        </Heading>
+        <div class="homehero_action">
+          <Paragraph variant="large">
+            KeepIndex is a search engine for your own notes, documents and
+            browser history. It runs on your computer, answers with the AI model
+            you choose, and links each answer to the lines it came from.
+          </Paragraph>
+          <ContentTerminalCli
+            code={INSTALL_COMMAND}
+            title="Install with Docker"
+          />
+          <Paragraph variant="small" class="homehero_note">
+            Free and open source. No account. Then open localhost:5173.
+          </Paragraph>
+        </div>
+      </div>
+      <div id="answer">
+        <ContentScreenshot
+          src={answer}
+          phoneSrc={answerPhone}
+          priority
+          alt="KeepIndex answering “What has to happen before the heat pump is installed?” The answer lists loft insulation, a new 32 A circuit and clear space for the outdoor unit. Each point carries citations to two notes and a PDF quote."
+          caption="A real answer from KeepIndex 1.4.0. We gave it ten sample files about a house and asked one question. Gemma 4 26B wrote the answer on the same laptop in 7 seconds."
+        />
+      </div>
+    </div>
+  )
+}
+
+<style is:global>
+  @layer components {
+    .homehero_wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-8);
+
+      .homehero_intro {
+        display: grid;
+        gap: var(--space-6) var(--section-space-small);
+        align-items: start;
+        @media (width >= 64rem) {
+          grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        }
+      }
+      .homehero_title {
+        margin: 0;
+        @media (width >= 64rem) {
+          font-size: min(5vw, 4.6rem);
+        }
+      }
+      .homehero_title em {
+        display: block;
+        font-style: normal;
+        color: var(--heading-accent);
+      }
+      .homehero_action {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-5);
+        min-width: 0;
+      }
+      .homehero_action > * {
+        margin: 0;
+      }
+      .homehero_note {
+        color: var(--text-2);
+      }
+    }
+  }
+</style>
