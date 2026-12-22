@@ -1,0 +1,30 @@
+{
+  "name": "keepindex",
+  "version": "1.4.0",
+  "description": "Search your folders, Obsidian vaults and saved Collections through your own KeepIndex, read-only and with citations.",
+  "author": {
+    "name": "PanStudio"
+  },
+  "homepage": "https://keepindex.ing",
+  "repository": "https://github.com/PanStudio/keepindex",
+  "license": "Apache-2.0",
+  "keywords": [
+    "search",
+    "local-first",
+    "obsidian",
+    "citations",
+    "mcp"
+  ],
+  "skills": "./pancode/skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "KeepIndex",
+    "shortDescription": "Private search over your own files.",
+    "developerName": "PanStudio",
+    "category": "Productivity",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://keepindex.ing"
+  }
+}

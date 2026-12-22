@@ -44,6 +44,16 @@ describe('KeepIndex Agent Plugin', () => {
     expect(Object.values(classes).every((value) => value === 'read')).toBe(true)
   })
 
+  it('offers the plugin to Claude Code and Codex from the repository', () => {
+    const read = (path: string) => JSON.parse(readFileSync(join(root, path), 'utf8'))
+    expect(existsSync(join(root, read('.claude-plugin/marketplace.json').plugins[0].source, '.mcp.json'))).toBe(true)
+    expect(read('.agents/plugins/marketplace.json').plugins[0].source.path).toBe('./')
+    const codex = read('.codex-plugin/plugin.json')
+    expect(codex.version).toBe(read('pancode/plugin.json').version)
+    expect(existsSync(join(root, codex.skills))).toBe(true)
+    expect(existsSync(join(root, read(codex.mcpServers).mcpServers.keepindex.args[0]))).toBe(true)
+  })
+
   it('runs under Node and lists the tools over stdio', async () => {
     const child = Bun.spawn(['node', join(plugin, 'server.mjs')], {
       stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',

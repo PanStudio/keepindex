@@ -1,0 +1,23 @@
+{
+  "name": "keepindex",
+  "owner": {
+    "name": "PanStudio"
+  },
+  "metadata": {
+    "description": "Search your folders, Obsidian vaults and saved Collections through your own KeepIndex, read-only and with citations."
+  },
+  "plugins": [
+    {
+      "name": "keepindex",
+      "source": "./pancode",
+      "description": "Search your folders, Obsidian vaults and saved Collections through your own KeepIndex, read-only and with citations.",
+      "author": {
+        "name": "PanStudio"
+      },
+      "homepage": "https://keepindex.ing",
+      "repository": "https://github.com/PanStudio/keepindex",
+      "license": "Apache-2.0",
+      "category": "productivity"
+    }
+  ]
+}

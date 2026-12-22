@@ -53,10 +53,11 @@ pancode mcp trust keepindex --allow 127.0.0.1:5273
 Check with `keepindex_status` that the resources listed are the instance you
 meant.
 
-Claude Code reads `.mcp.json` from the plugin root. Codex:
+Claude Code and Codex install the plugin from the repository:
 
 ```sh
-codex mcp add keepindex -- node /path/to/keepindex/pancode/server.mjs
+claude plugin marketplace add PanStudio/keepindex && claude plugin install keepindex@keepindex
+codex plugin marketplace add PanStudio/keepindex && codex plugin add keepindex@keepindex
 ```
 
 ## Develop
