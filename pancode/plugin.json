@@ -4,7 +4,7 @@
   "version": "1.4.0",
   "description": "Private, read-only search over your own KeepIndex: indexed folders and Obsidian vaults, documents, saved Collections, and, when asked, browser history and the web, through KeepIndex's MCP server. The agent reads and cites; KeepIndex retrieves.",
   "homepage": "https://keepindex.ing",
-  "repository": "https://github.com/PanStudio/keepindex",
+  "repository": "https://github.com/panmorphic/keepindex",
   "license": "Apache-2.0",
   "author": { "name": "PanStudio" },
   "keywords": ["search", "local-first", "obsidian", "citations", "mcp"],

@@ -14,7 +14,7 @@ WORKDIR /app
 
 LABEL org.opencontainers.image.title="KeepIndex" \
       org.opencontainers.image.description="Private search on your computer. Your choice of AI." \
-      org.opencontainers.image.source="https://github.com/PanStudio/keepindex" \
+      org.opencontainers.image.source="https://github.com/panmorphic/keepindex" \
       org.opencontainers.image.url="https://keepindex.ing" \
       org.opencontainers.image.version="1.4.0" \
       org.opencontainers.image.licenses="Apache-2.0"

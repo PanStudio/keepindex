@@ -36,7 +36,7 @@ Follow this walkthrough to configure KeepIndex, index a note, generate an answer
 
 1. **Start the stack**: clone the repository, copy `.env.example` to `.env`, and start the containers:
    ```bash
-   git clone https://github.com/PanStudio/keepindex.git
+   git clone https://github.com/panmorphic/keepindex.git
    cd keepindex
    cp .env.example .env
    docker compose up -d --build
@@ -52,7 +52,7 @@ Follow this walkthrough to configure KeepIndex, index a note, generate an answer
 Install Docker Desktop or Docker Engine with Compose. For AI answers, connect a local model runtime or explicitly select a remote AI endpoint; Docker does not automatically download a model. See [local inference](docs/LOCAL-INFERENCE.md) for local runtimes and remote gateways.
 
 ```bash
-git clone https://github.com/PanStudio/keepindex.git
+git clone https://github.com/panmorphic/keepindex.git
 cd keepindex
 cp .env.example .env
 # Set LLM_URL to your preferred AI endpoint; choose a model that fits your RAM.
@@ -239,7 +239,7 @@ Settings contains local state export, restore, and reset controls. Exports can c
 
 ## Citing
 
-To cite KeepIndex in your work, use GitHub's **Cite this repository** button on [the repository page](https://github.com/PanStudio/keepindex). It gives APA and BibTeX entries from the repository's `CITATION.cff`.
+To cite KeepIndex in your work, use GitHub's **Cite this repository** button on [the repository page](https://github.com/panmorphic/keepindex). It gives APA and BibTeX entries from the repository's `CITATION.cff`.
 
 ## License
 
