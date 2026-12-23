@@ -17,7 +17,12 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-KEEPINDEX_LOCAL_PORT="${KEEPINDEX_PORT:-5173}"
+# Compose also reads .env, so report the port it will use.
+KEEPINDEX_LOCAL_PORT="${KEEPINDEX_PORT:-}"
+if [[ -z "$KEEPINDEX_LOCAL_PORT" && -f .env ]]; then
+  KEEPINDEX_LOCAL_PORT="$(sed -n 's/^KEEPINDEX_PORT=\([0-9][0-9]*\).*/\1/p' .env | tail -n 1)"
+fi
+KEEPINDEX_LOCAL_PORT="${KEEPINDEX_LOCAL_PORT:-5173}"
 echo "[keepindex] Search your world. Keep it yours."
 echo "[keepindex] Bootstrapping the private local stack..."
 echo "[keepindex] PWA: http://localhost:${KEEPINDEX_LOCAL_PORT}"

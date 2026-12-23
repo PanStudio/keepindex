@@ -20,6 +20,7 @@ Keepindex is a TypeScript/Node.js project. Private search on your computer. Your
 
 - Bun auto-loads the repo's `.env` from the working directory, so anything started from the checkout (server, scripts, doctor) picks up `LLM_URL`, `LLM_API_KEY` and the other variables there. Run scratch servers from a directory without that `.env`, or override those variables.
 
+- Run `bun run dev:setup` before any `docker compose` command in a development checkout. Every clone shares the Compose project name `keepindex`, so without it `docker compose up` replaces the containers of the installed KeepIndex.
 - `website/keepindexing` is a separate npm project. Follow `website/keepindexing/AGENTS.md` when working there.
 - After changing brand assets under `assets/brand/`, verify them with `bun run brand:check`.
 

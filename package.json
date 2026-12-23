@@ -25,7 +25,8 @@
     "keepidx": "./cli/keepidx.ts"
   },
   "scripts": {
-    "dev": "bun --bun vite",
+    "dev": "bun --bun ./node_modules/vite/bin/vite.js",
+    "dev:setup": "bun ./cli/development-env.ts",
     "start": "bun ./cli/keepidx.ts start",
     "keepidx": "bun ./cli/keepidx.ts",
     "typecheck": "tsc -b",
