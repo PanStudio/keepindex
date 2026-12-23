@@ -245,4 +245,4 @@ To cite KeepIndex in your work, use GitHub's **Cite this repository** button on 
 
 Copyright 2026 Anthony Kougkas. Licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-Part of PanStudio. Questions: contact@pancode.dev
+Part of Panmorphic. Questions: contact@pancode.dev

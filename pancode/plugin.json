@@ -6,7 +6,7 @@
   "homepage": "https://keepindex.ing",
   "repository": "https://github.com/panmorphic/keepindex",
   "license": "Apache-2.0",
-  "author": { "name": "PanStudio" },
+  "author": { "name": "Panmorphic" },
   "keywords": ["search", "local-first", "obsidian", "citations", "mcp"],
   "extensions": {
     "dev.pancode": {

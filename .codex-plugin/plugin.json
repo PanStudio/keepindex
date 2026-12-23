@@ -3,7 +3,7 @@
   "version": "1.4.0",
   "description": "Search your folders, Obsidian vaults and saved Collections through your own KeepIndex, read-only and with citations.",
   "author": {
-    "name": "PanStudio"
+    "name": "Panmorphic"
   },
   "homepage": "https://keepindex.ing",
   "repository": "https://github.com/panmorphic/keepindex",
@@ -20,7 +20,7 @@
   "interface": {
     "displayName": "KeepIndex",
     "shortDescription": "Private search over your own files.",
-    "developerName": "PanStudio",
+    "developerName": "Panmorphic",
     "category": "Productivity",
     "capabilities": [
       "Read"
