@@ -8,10 +8,10 @@
   "homepage": "https://keepindex.ing",
   "repository": {
     "type": "git",
-    "url": "https://github.com/PanStudio/keepindex.git"
+    "url": "https://github.com/panmorphic/keepindex.git"
   },
   "bugs": {
-    "url": "https://github.com/PanStudio/keepindex/issues"
+    "url": "https://github.com/panmorphic/keepindex/issues"
   },
   "keywords": [
     "local-first",

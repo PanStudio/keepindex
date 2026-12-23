@@ -27,7 +27,7 @@ default `http://127.0.0.1:5173`) and refuses any other address.
 ## Requirements
 
 KeepIndex running on the same computer (see the
-[KeepIndex README](https://github.com/PanStudio/keepindex#readme)) and Node 20
+[KeepIndex README](https://github.com/panmorphic/keepindex#readme)) and Node 20
 or newer.
 
 ## Use it
@@ -56,8 +56,8 @@ meant.
 Claude Code and Codex install the plugin from the repository:
 
 ```sh
-claude plugin marketplace add PanStudio/keepindex && claude plugin install keepindex@keepindex
-codex plugin marketplace add PanStudio/keepindex && codex plugin add keepindex@keepindex
+claude plugin marketplace add panmorphic/keepindex && claude plugin install keepindex@keepindex
+codex plugin marketplace add panmorphic/keepindex && codex plugin add keepindex@keepindex
 ```
 
 ## Develop
