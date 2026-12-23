@@ -46,7 +46,12 @@ const navItems = [
         <ContentWrapper variant="stack">
           <>
             <Eyebrow>{eyebrow}</Eyebrow>
-            <Heading tag="h1" variant="display" maxWidth={20}>
+            <Heading
+              tag="h1"
+              variant="display"
+              maxWidth={20}
+              class="guide_title"
+            >
               {title}
             </Heading>
             <Paragraph variant="large" maxWidth={58}>
@@ -99,6 +104,9 @@ const navItems = [
 <style is:global>
   @layer components {
     .guide_wrap {
+      .guide_title {
+        font-size: min(var(--display), 15vw);
+      }
       .guide_layout {
         display: grid;
         grid-template-columns: 1fr 2.4fr;
