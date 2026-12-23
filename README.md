@@ -240,6 +240,7 @@ Settings contains local state export, restore, and reset controls. Exports can c
 * [Collections User Guide](docs/COLLECTIONS.md): saving presets, component policies, workspace views, tags, evidence ledger, and recall.
 * [Architecture and System Design](docs/ARCHITECTURE.md): data flow, local FTS5 indexing, library storage model, and decision records.
 * [Upgrade and Recovery Guide](docs/UPGRADE.md): schema migrations, pre-migration backups, rollback, and verification steps.
+* [Release Notes v1.4.1](docs/RELEASE-NOTES-1.4.1.md): local search finds short technical terms and plain questions.
 * [Release Notes v1.4.0](docs/RELEASE-NOTES-1.4.0.md): numbered agent reads, editor-accurate line ranges, no hang on an unreachable search or AI host, and doctor fixes.
 * [Release Notes v1.3](docs/RELEASE-NOTES-1.3.md): agent access over MCP, same-origin evidence, search-engine health, and known limitations.
 * [Release Notes v1.2](docs/RELEASE-NOTES-1.2.md): summary of changes, benchmark measurements, and known limitations.
