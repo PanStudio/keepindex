@@ -65,4 +65,12 @@ export const TUNING_QUESTIONS: readonly LocalQuestion[] = [
   { ask: 'How do I file taxes in Portugal?', expect: [] },
   { ask: 'What do my notes say about Rust?', expect: [] },
   { ask: 'How much vitamin K do I need?', expect: [] },
+  // One shared word is not a subject. An early version of the rules failed these.
+  { ask: 'water bill', expect: [] },
+  { ask: 'vitamin C dose', expect: [] },
+  { ask: 'router password', expect: [] },
+  { ask: 'learn guitar', expect: [] },
+  { ask: 'museum jobs', expect: [] },
+  { ask: 'What is the grant deadline?', expect: [] },
+  { ask: 'How do I clean the oven?', expect: [] },
 ]

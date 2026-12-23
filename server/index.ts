@@ -2875,6 +2875,12 @@ function attachLocalRetrievalDiagnostics<T extends readonly unknown[]>(
   return results
 }
 
+/** True when every word of the note's title is one of the query's words. */
+function titleIsCovered(chunk: KnowledgeChunk, queryTokens: readonly string[]): boolean {
+  const title = tokenizeQuery(chunk.fileName.replace(/\.[A-Za-z0-9]+$/, ''))
+  return title.length > 0 && title.every((token) => queryTokens.includes(token))
+}
+
 /** How much a framing word counts when ordering notes, next to a subject word. */
 const FRAMING_WEIGHT = 0.25
 
@@ -2958,7 +2964,8 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
   if (!entityCoverageRequired) {
     const correctedTerms: Array<{ from: string; to: string }> = []
     const corrected = queryTokens.map((token) => {
-      if ((docFreqs.get(token) ?? 0) > 0 || /\d/.test(token)) return token
+      // Short terms such as c++ are exact by nature, and are not safe in a pattern.
+      if ((docFreqs.get(token) ?? 0) > 0 || !/^[a-z_]{2,}$/.test(token)) return token
       const original = new RegExp(`(?:^|[^A-Za-z0-9_])(${token})(?![A-Za-z0-9_])`, 'i').exec(searchQuery)?.[1]
       if (original && /^[A-Z]/.test(original)) return token
       const suggestion = backend.suggestTerm(token)
@@ -2985,9 +2992,11 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
   }
 
   // A short question may use an ordinary word the notes do not. Then the words
-  // they do use decide, as long as a passage holds at least half the subject. A
-  // missing name, number or C-like term is the subject, so nothing can stand in
-  // for it. Longer questions keep the missing words in their coverage.
+  // they do use decide, as long as a passage holds at least half the subject.
+  // One word of two is too little: "bike insurance" is not about a note called
+  // "Bike chain". It counts only when it is the note's whole title. A missing
+  // name, number or C-like term is the subject, so nothing can stand in for it.
+  // Longer questions keep the missing words in their coverage.
   const isShortQuestion = queryTokens.length <= 4
   const presentTokens = queryTokens.filter((token) => (docFreqs.get(token) ?? 0) > 0)
   const absentTokens = queryTokens.filter((token) => (docFreqs.get(token) ?? 0) === 0)
@@ -3068,9 +3077,13 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
     )
     const hasAnchorCoverage = anchorTerms.every((token) => (termFreqs.get(token) ?? 0) > 0)
     // Every identity term is an anchor, so a passage past that check holds it.
-    const hasSubject = identityTerms.length > 0 || (
+    // C++ is enough alone. A bare letter is not when the notes know another word
+    // of the question: "vitamin C dose" is not about the language.
+    const hasSubject = identityTerms.length > 0 ? (
+      identityTerms.some((term) => term.length > 1) || matchedTermCount > 1 || presentTokens.length === 1
+    ) : (
       weightedCoverage >= localCoverageFloor(coverageTokens.length) &&
-      (!needsHalfOfSubject || matchedTermCount * 2 >= queryTokens.length)
+      (!needsHalfOfSubject || (matchedTermCount * 2 >= queryTokens.length && (matchedTermCount > 1 || titleIsCovered(ch, queryTokens))))
     )
     if (!hasEntityCoverage || !hasAnchorCoverage || !hasSubject) {
       rejectedLowCoverage += 1

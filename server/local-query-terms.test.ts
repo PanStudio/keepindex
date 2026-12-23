@@ -54,6 +54,8 @@ describe('short technical terms in local search', () => {
 
   it('does not fall back to other notes when the short term is missing', () => {
     expect(titles('written in F#')).toEqual([])
+    expect(titles('written in G++')).toEqual([])
+    expect(titles('written in R&D')).toEqual([])
     expect(titles('what is written in D?')).toEqual([])
   })
 })
@@ -75,6 +77,11 @@ describe('filler and absent words in local search', () => {
 
   it('accepts one word the notes do not use', () => {
     expect(titles('sourdough hydration')).toEqual(['sourdough'])
+  })
+
+  it('does not accept a note that shares one word of two', () => {
+    expect(titles('motorcycle insurance')).toEqual([])
+    expect(titles('party music')).toEqual([])
   })
 
   it('finds nothing when most of the question is missing from the notes', () => {
