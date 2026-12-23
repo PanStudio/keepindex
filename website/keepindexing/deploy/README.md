@@ -1,6 +1,6 @@
 # Static product website on GitHub Pages
 
-This deploys **keepindex.ing**, the public KeepIndex product website, from `PanStudio/keepindex` to GitHub Pages. The personal KeepIndex application runs locally on the user's own computer; this site contains only static product documentation and sample UI data.
+This deploys **keepindex.ing**, the public KeepIndex product website, from `panmorphic/keepindex` to GitHub Pages. The personal KeepIndex application runs locally on the user's own computer; this site contains only static product documentation and sample UI data.
 
 ## Build and deploy workflow
 
@@ -25,15 +25,15 @@ Configure these records at your DNS provider for the `keepindex.ing` zone (remov
 | `AAAA` | `@` | `2606:50c0:8001::153` | GitHub Pages IPv6 apex |
 | `AAAA` | `@` | `2606:50c0:8002::153` | GitHub Pages IPv6 apex |
 | `AAAA` | `@` | `2606:50c0:8003::153` | GitHub Pages IPv6 apex |
-| `CNAME` | `www` | `panstudio.github.io` | GitHub Pages redirect `www` to apex |
-| `TXT` | `_github-pages-challenge-PanStudio` | `<token from PanStudio org settings>` | GitHub organization domain verification |
+| `CNAME` | `www` | `panmorphic.github.io` | GitHub Pages redirect `www` to apex |
+| `TXT` | `_github-pages-challenge-panmorphic` | `<token from panmorphic org settings>` | GitHub organization domain verification |
 
 `.ing` is HSTS-preloaded in browsers, so HTTPS must be enabled in GitHub Pages before announcing the domain.
 
 ## GitHub repository and organization settings
 
-1. **Verify the domain on the PanStudio organization** (recommended to prevent subdomain takeover): open **PanStudio → Settings → Pages → Verified domains**, add `keepindex.ing`, publish the `_github-pages-challenge-PanStudio` TXT record above, and click **Verify**.
-2. **Enable GitHub Actions as the Pages source**: in `PanStudio/keepindex`, open **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+1. **Verify the domain on the panmorphic organization** (recommended to prevent subdomain takeover): open **panmorphic → Settings → Pages → Verified domains**, add `keepindex.ing`, publish the `_github-pages-challenge-panmorphic` TXT record above, and click **Verify**.
+2. **Enable GitHub Actions as the Pages source**: in `panmorphic/keepindex`, open **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
 3. **Attach the custom domain**: under **Custom domain**, enter `keepindex.ing` and click **Save**. Wait for the DNS check to succeed.
 4. **Enforce HTTPS**: once GitHub issues the TLS certificate, check **Enforce HTTPS**.
 5. **Configure GA4 (optional)**: in **Settings → Secrets and variables → Actions → Variables**, add `GA4_MEASUREMENT_ID` with the `G-...` measurement ID, then rerun the **Deploy website to GitHub Pages** workflow.

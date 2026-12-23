@@ -26,10 +26,6 @@ const { render = true } = Astro.props;
               files, vaults, browser history, and the web, in a workspace
               installed where your data lives.
             </p>
-            <div class="footer_domain_badge">
-              <span class="footer_dot" />
-              <span class="footer_domain_text">https://keepindex.ing</span>
-            </div>
           </div>
 
           <div class="footer_nav_group">
@@ -56,8 +52,8 @@ const { render = true } = Astro.props;
                 </a>
               </li>
               <li>
-                <a class="footer_link" href="/#demo">
-                  Sample workspace
+                <a class="footer_link" href="/#answer">
+                  Example answer
                 </a>
               </li>
             </ul>
@@ -89,7 +85,7 @@ const { render = true } = Astro.props;
               <li>
                 <a
                   class="footer_link"
-                  href="https://github.com/PanStudio/keepindex"
+                  href="https://github.com/panmorphic/keepindex"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -132,27 +128,14 @@ const { render = true } = Astro.props;
         </div>
 
         <div class="footer_bottom">
-          <p class="footer_copyright text-style-small">
-            &copy; <span id="year">{new Date().getFullYear()}</span> PanStudio.
-            KeepIndex is open source under Apache-2.0.
+          <p class="footer_credit text-style-small">
+            KeepIndex by Panmorphic. Open source under Apache-2.0.
           </p>
-          <div class="footer_badges">
-            <span class="footer_badge">Zero Telemetry</span>
-            <span class="footer_badge">Local AI + Your Endpoints</span>
-            <span class="footer_badge">HSTS Preloaded</span>
-          </div>
         </div>
       </div>
     </footer>
   )
 }
-
-<script>
-  const year = document.querySelector<HTMLSpanElement>("#year");
-  if (year) {
-    year.textContent = new Date().getFullYear().toString();
-  }
-</script>
 
 <style is:global>
   @layer components {
@@ -215,29 +198,6 @@ const { render = true } = Astro.props;
       line-height: var(--line-height-large);
     }
 
-    .footer_domain_badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.25rem 0.625rem;
-      border-radius: var(--radius-round);
-      background-color: color-mix(in lab, var(--brand-green) 12%, transparent);
-      border: var(--border-width) solid
-        color-mix(in lab, var(--brand-green) 30%, transparent);
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      color: var(--brand-green);
-      width: fit-content;
-    }
-
-    .footer_dot {
-      width: 0.375rem;
-      height: 0.375rem;
-      border-radius: 50%;
-      background-color: var(--brand-green);
-      box-shadow: 0 0 0.5rem var(--brand-green);
-    }
-
     .footer_nav_group {
       display: flex;
       flex-direction: column;
@@ -287,25 +247,8 @@ const { render = true } = Astro.props;
       }
     }
 
-    .footer_copyright {
+    .footer_credit {
       color: var(--brand-stone);
-    }
-
-    .footer_badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-    }
-
-    .footer_badge {
-      font-size: 0.75rem;
-      font-weight: var(--primary-medium);
-      padding: 0.25rem 0.5rem;
-      border-radius: var(--radius-small);
-      background-color: color-mix(in lab, var(--brand-stone) 10%, transparent);
-      color: var(--brand-stone);
-      border: var(--border-width) solid
-        color-mix(in lab, var(--brand-stone) 20%, transparent);
     }
   }
 </style>

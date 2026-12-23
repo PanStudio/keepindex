@@ -114,21 +114,19 @@ const navItems = [
         gap: 1rem;
       }
       .guide_contents p {
-        font-size: 0.65rem;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
+        font-size: var(--text-small);
         color: #a7a59b;
         padding-bottom: 0.5rem;
       }
       .guide_contents a {
         display: flex;
         gap: 0.75rem;
-        font-size: 0.85rem;
+        font-size: var(--text-small);
         line-height: 1.5;
       }
       .guide_contents span {
-        font-family: monospace;
-        font-size: 0.65rem;
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
         color: #62d66b;
         margin-top: 0.15rem;
       }
@@ -152,7 +150,7 @@ const navItems = [
         color: #62d66b;
         text-decoration: underline;
         text-underline-offset: 0.25em;
-        font-size: 0.9rem;
+        font-size: var(--text-main);
       }
       @media (width < 64rem) {
         .guide_layout {

@@ -1,0 +1,84 @@
+---
+interface Props {
+  /** Set to `false` to skip rendering this component and its children. */
+  render?: boolean;
+}
+
+const { render = true } = Astro.props;
+
+const rows = [
+  {
+    choice: "Search your files with a model on this computer",
+    leaves: "Nothing",
+    detail: "The index, the question and the answer stay on this computer.",
+  },
+  {
+    choice: "Include the web",
+    leaves: "Your search terms",
+    detail:
+      "They go to public search engines. KeepIndex may also fetch public pages so it can quote them.",
+  },
+  {
+    choice: "Choose a model on another machine",
+    leaves: "Your question and the excerpts it needs",
+    detail:
+      "They go to that one endpoint. KeepIndex never switches to it on its own.",
+  },
+  {
+    choice: "Connect a coding agent",
+    leaves: "The passages the agent reads",
+    detail: "They go wherever that agent’s own model runs.",
+  },
+];
+---
+
+{
+  render && (
+    <dl class="boundary_wrap">
+      {rows.map((row) => (
+        <div class="boundary_row">
+          <dt class="text-style-large">{row.choice}</dt>
+          <dd class="boundary_result">
+            <strong class="boundary_leaves text-style-large">
+              {row.leaves}
+            </strong>
+            <span class="boundary_detail">{row.detail}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+<style is:global>
+  @layer components {
+    .boundary_wrap {
+      width: 100%;
+      border-top: var(--border-width) solid var(--border);
+
+      .boundary_row {
+        display: grid;
+        gap: var(--space-3) var(--section-space-small);
+        padding-block: var(--space-5);
+        border-bottom: var(--border-width) solid var(--border);
+        @media (width >= 48rem) {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .boundary_result {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+      .boundary_leaves {
+        font-weight: var(--primary-bold);
+      }
+      .boundary_row:first-child .boundary_leaves {
+        color: var(--heading-accent);
+      }
+      .boundary_detail {
+        color: var(--text-2);
+      }
+    }
+  }
+</style>

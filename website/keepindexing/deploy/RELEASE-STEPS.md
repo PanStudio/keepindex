@@ -1,6 +1,6 @@
 # Static Website Release Steps for keepindex.ing
 
-This document defines the release procedure for publishing the static product website `keepindex.ing` from `PanStudio/keepindex` to GitHub Pages.
+This document defines the release procedure for publishing the static product website `keepindex.ing` from `panmorphic/keepindex` to GitHub Pages.
 
 The public product site is static only. It does not host search indexes, private databases, or AI model connections. The personal KeepIndex application remains installed on the user's computer.
 
@@ -26,9 +26,9 @@ Confirm that `dist/CNAME` contains `keepindex.ing`, `dist/sitemap-index.xml` and
 1. At the registrar or DNS provider for `keepindex.ing`, configure the GitHub Pages records listed in [deploy/README.md](README.md):
    - Four apex `A` records (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`).
    - Four apex `AAAA` records (`2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`).
-   - `CNAME` for `www` pointing to `panstudio.github.io`.
-   - `TXT` for `_github-pages-challenge-PanStudio` with the verification token from **PanStudio → Settings → Pages → Verified domains**.
-2. In `PanStudio/keepindex` → **Settings → Pages**:
+   - `CNAME` for `www` pointing to `panmorphic.github.io`.
+   - `TXT` for `_github-pages-challenge-panmorphic` with the verification token from **panmorphic → Settings → Pages → Verified domains**.
+2. In `panmorphic/keepindex` → **Settings → Pages**:
    - Set **Source** to **GitHub Actions**.
    - Set **Custom domain** to `keepindex.ing` and save.
    - Enable **Enforce HTTPS** once GitHub provisions the certificate.

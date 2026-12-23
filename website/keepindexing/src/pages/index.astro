@@ -2,225 +2,128 @@
 import Layout from "@/layouts/BaseLayout.astro";
 import Section from "@/components/Wrapper/Section.astro";
 import ContentWrapper from "@/components/Wrapper/ContentWrapper.astro";
-import Grid from "@/components/Wrapper/Grid.astro";
-import Card from "@/components/Item/Card.astro";
 import Heading from "@/components/Typography/Heading.astro";
-import Eyebrow from "@/components/Typography/Eyebrow.astro";
 import Paragraph from "@/components/Typography/Paragraph.astro";
-import ButtonWrapper from "@/components/Wrapper/ButtonWrapper.astro";
-import Button from "@/components/Button.astro";
-import ContentProductHero from "@/components/Interactive/ContentProductHero.astro";
-import ContentDemoLive from "@/components/Interactive/ContentDemoLive.astro";
+import ContentHomeHero from "@/components/Interactive/ContentHomeHero.astro";
 import ContentTerminalCli from "@/components/Interactive/ContentTerminalCli.astro";
-import ContentPrivacyMatrix from "@/components/Item/ContentPrivacyMatrix.astro";
+import ContentScreenshot from "@/components/Media/ContentScreenshot.astro";
+import ContentBoundary from "@/components/Item/ContentBoundary.astro";
+import ContentInstallSteps from "@/components/Item/ContentInstallSteps.astro";
+import citation from "@/assets/screens/citation.png";
+import citationPhone from "@/assets/screens/citation-phone.png";
+
+const agentCommands = `# Claude Code
+claude plugin marketplace add panmorphic/keepindex
+claude plugin install keepindex@keepindex
+
+# Codex
+codex plugin marketplace add panmorphic/keepindex
+codex plugin add keepindex@keepindex`;
+
+const steps = [
+  {
+    title: "Start it",
+    text: "You need Docker. Run the install command and open localhost:5173. Search works before you connect a model.",
+    href: "/docs#docker",
+    label: "Installation guide",
+  },
+  {
+    title: "Add a folder",
+    text: "Mount a notes folder read-only and add it in the app. KeepIndex reads Markdown, code, PDF, DOCX, ODT, RTF and EPUB.",
+    href: "/docs#folders",
+    label: "Add your first folder",
+  },
+  {
+    title: "Pick a model",
+    text: "Use Ollama, LM Studio, Lemonade or llama.cpp on this computer, or any OpenAI-compatible endpoint.",
+    href: "/inference",
+    label: "Connect a model",
+  },
+];
 ---
 
 <Layout
-  title="Search your world. Keep it yours."
-  description="Private search on your computer. Search your selected files, vaults, browser history, and the web with your choice of local or remote AI. Keep what matters in Collections."
+  title="Private search for your own files"
+  description="KeepIndex is an open-source search engine for your notes, documents and browser history. It runs on your computer, answers with the AI model you choose, and links each answer to the lines it came from."
 >
-  <ContentProductHero />
-
-  <Section theme="light" paddingTop="large" paddingBottom="large" id="demo">
-    <ContentWrapper variant="stack">
-      <Eyebrow>The product loop</Eyebrow>
-      <Heading tag="h2" variant="h1" maxWidth={26}>
-        Search, inspect the evidence, keep what matters, find it again.
-      </Heading>
-      <Paragraph maxWidth={64} variant="large">
-        Search across your connected folders, Obsidian vaults, local documents,
-        and opt-in browser history together with web results. Inspect cited
-        evidence directly. Save durable answers and passages into Collections,
-        then retrieve them in future answers.
-      </Paragraph>
-    </ContentWrapper>
-    <ContentDemoLive />
+  {/* Hero */}
+  <Section paddingTop="even" paddingBottom="medium">
+    <ContentHomeHero />
   </Section>
 
-  <Section paddingTop="large" paddingBottom="large" id="evidence">
-    <ContentWrapper variant="columns">
-      <div>
-        <Eyebrow>Inspectable answers</Eyebrow>
-        <Heading tag="h2" variant="h1" maxWidth={19}>
-          Grounded in citations. Never taken on faith.
-        </Heading>
-        <Paragraph variant="large">
-          Every answer generated in KeepIndex is linked to an inspectable
-          evidence pack. When you ask a question, the local engine retrieves
-          candidate passages, ranks them, and presents numbered citations that
-          map directly to underlying text excerpts.
-        </Paragraph>
-        <Paragraph>
-          Click any citation marker to inspect the exact source passage, its
-          file path or web URL, and its line numbers. When an answer lacks
-          sufficient supporting evidence, KeepIndex withholds the ungrounded
-          draft rather than asserting unverified claims.
-        </Paragraph>
-      </div>
+  {/* Citations */}
+  <Section theme="light" id="evidence">
+    <ContentWrapper variant="columns" column2Class="align-self-center">
+      <Heading tag="h2">Click a citation. Read the line.</Heading>
+      <Paragraph variant="large">
+        The answer above says the heat pump needs its own 32 A circuit. This is
+        the PDF quote it cites, opened with its lines numbered.
+      </Paragraph>
+      <Paragraph>
+        KeepIndex checks that every citation points to a source it retrieved. It
+        cannot prove the model read that source correctly, so it keeps the
+        original one click away. When it finds no evidence, it says so and does
+        not answer.
+      </Paragraph>
       <Fragment slot="column2">
-        <Grid variant="columns" xsmall={1} small={1}>
-          <Card
-            eyebrow="Citation Markers"
-            heading="Clear source attribution"
-            text="Numbered markers distinguish your sources: [1] for public web results, [L1] for local notes and documents, and [S1] for your saved Collections."
-            theme="inherit"
-          />
-          <Card
-            eyebrow="Evidence Ledger"
-            heading="Exact admitted passages"
-            text="Inspect the exact text admitted to the prompt before trusting an answer. Review line ranges, modification timestamps, and source provenance."
-            theme="inherit"
-          />
-          <Card
-            eyebrow="Verification Gate"
-            heading="Honest grounding checks"
-            text="KeepIndex checks lexical support and citation coverage during answer generation. Answers that fail the threshold are held as unverified drafts."
-            theme="inherit"
-          />
-        </Grid>
+        <ContentScreenshot
+          src={citation}
+          phoneSrc={citationPhone}
+          sizes="(width >= 64rem) 45vw, 92vw"
+          alt="The source drawer in KeepIndex showing Northside quote.pdf with line numbers. Line 19 begins: The customer provides a dedicated 32 A circuit for the outdoor unit."
+        />
       </Fragment>
     </ContentWrapper>
   </Section>
 
-  <Section
-    theme="light"
-    paddingTop="large"
-    paddingBottom="large"
-    id="collections"
-  >
-    <ContentWrapper variant="stack">
-      <Eyebrow>Collections</Eyebrow>
-      <Heading tag="h2" variant="h1" maxWidth={24}>
-        Keep what matters. Build on it later.
-      </Heading>
-      <Paragraph maxWidth={64} variant="large">
-        KeepIndex is more than ephemeral search: it is a personal knowledge
-        workspace. Save complete answers with their evidence ledgers,
-        highlighted passages, or curated links into Collections. Your saved
-        knowledge stays on your computer and actively informs future searches.
+  {/* Data boundary */}
+  <Section id="privacy" gap="7">
+    <ContentWrapper>
+      <Heading tag="h2">What leaves your computer</Heading>
+      <Paragraph variant="large" maxWidth={60}>
+        That depends on what you turn on. The app shows which AI connection is
+        active, and whether it is local or remote, under the search box.
       </Paragraph>
     </ContentWrapper>
-    <Grid variant="columns" xsmall={1} medium={3}>
-      <Card
-        eyebrow="Flexible Presets"
-        heading="Retain what you need"
-        text="Save a complete answer with its evidence ledger, a selected passage, prose only, links only, local pointers only, or a custom combination. You control what is written to disk."
-        theme="inherit"
-      />
-      <Card
-        eyebrow="Structured Workspace"
-        heading="Organize your discoveries"
-        text="Group items into named collections and assign tags. Connect related discoveries with explicit links, write personal notes, and create saved views for quick access."
-        theme="inherit"
-      />
-      <Card
-        eyebrow="Active Recall"
-        heading="Cites your saved knowledge"
-        text="Saved items become a first-class retrieval source. When you ask related questions later, KeepIndex searches your saved items and cites them with visible [S n] citations."
-        theme="inherit"
-      />
-    </Grid>
+    <ContentBoundary />
+    <Paragraph maxWidth={75}>
+      KeepIndex accepts connections only from the computer it runs on. It has no
+      login and does not encrypt its index, so protect your account and disk as
+      you would for the files themselves. <a href="/privacy"
+        >Privacy in detail</a
+      >
+    </Paragraph>
   </Section>
 
-  <Section paddingTop="large" paddingBottom="large" id="choice">
-    <ContentWrapper variant="stack">
-      <Eyebrow>Choice and control</Eyebrow>
-      <Heading tag="h2" variant="h1" maxWidth={22}>
-        Your search providers. Your AI connections.
-      </Heading>
-      <Paragraph maxWidth={64} variant="large">
-        KeepIndex separates search retrieval from model inference and provides
-        explicit controls over where data travels.
+  {/* Keep and reuse */}
+  <Section theme="light" id="agents">
+    <ContentWrapper variant="columns" column2Class="align-self-center">
+      <Heading tag="h2">Keep what you find. Let your agent use it.</Heading>
+      <Paragraph variant="large">
+        Save an answer and KeepIndex can cite it the next time you ask a related
+        question.
       </Paragraph>
-    </ContentWrapper>
-    <Grid variant="columns" xsmall={1} medium={2}>
-      <Card
-        eyebrow="Search Providers"
-        heading="Free versus keyed search"
-        text="Free web search runs through the bundled SearXNG container on your computer, querying public engines with no account, no subscription, and no API key. Optional keyed search lets you add your own API key in Settings for billable services like Brave Search API or GitHub release lookups when you need specialized indexes."
-        theme="inherit"
-      />
-      <Card
-        eyebrow="Model Inference"
-        heading="Local versus remote AI"
-        text="Local AI runs by default through Lemonade, LM Studio, Ollama, or llama.cpp, keeping prompts and embeddings entirely on your hardware. Remote AI is optional: you can explicitly connect an OpenAI-compatible remote gateway, clearly labelled remote in the interface. Prompts travel to that endpoint, while your files and index remain local."
-        theme="inherit"
-      />
-    </Grid>
-    <ContentWrapper variant="stack">
-      <Paragraph variant="large" maxWidth={75}>
-        KeepIndex is a personal workspace that executes on one computer. Your
-        application, SQLite index, and SearXNG container bind strictly to
-        loopback ports 5173 and 8888. There is no cloud database, no user
-        account, no cross-device sync, no device pairing, and no training on
-        your data. All knowledge and evidence stay within the physical boundary
-        of the machine you use.
+      <Paragraph>
+        The plugin for Claude Code, Codex and PanCode gives your agent the same
+        index through four read-only tools. It can search, read the lines behind
+        a result, recall saved answers and check status. It cannot change your
+        files or your index.
       </Paragraph>
-      <ButtonWrapper>
-        <Button element="link" href="/architecture" emphasis="secondary">
-          See the architecture ↗
-        </Button>
-      </ButtonWrapper>
-    </ContentWrapper>
-  </Section>
-
-  <Section paddingTop="medium" paddingBottom="large" id="privacy">
-    <ContentWrapper variant="columns">
-      <div>
-        <Eyebrow>Data retention</Eyebrow>
-        <Heading tag="h2" variant="h1" maxWidth={19}>
-          Four record classes. Explicit retention controls.
-        </Heading>
-        <Paragraph variant="large">
-          KeepIndex classifies stored information into four distinct classes:
-          Collections (retained until you delete them), search history
-          (configurable retention from 30 to 365 days or disabled), operational
-          diagnostics (retained for 14 days and capped at 2,000 records), and
-          preferences (persisted locally). You can clear any class at any time
-          in Settings.
-        </Paragraph>
-      </div>
       <Fragment slot="column2">
-        <Paragraph>
-          Including the web sends your search terms to public engines. Files,
-          Vaults, Docs, and History retrieve their local source category without
-          web discovery. Local storage is protected by your computer’s security;
-          KeepIndex does not encrypt its SQLite index.
-        </Paragraph>
+        <ContentTerminalCli code={agentCommands} title="Add it to your agent" />
       </Fragment>
     </ContentWrapper>
-    <ContentPrivacyMatrix />
   </Section>
 
-  <Section theme="brand" paddingTop="large" paddingBottom="large" id="install">
-    <ContentWrapper variant="columns">
-      <div>
-        <Eyebrow>Start on your computer</Eyebrow>
-        <Heading tag="h2" variant="h1" maxWidth={18}>
-          Install in minutes. Keep it on your hardware.
-        </Heading>
-        <Paragraph>
-          Install Docker, connect your preferred AI runtime, and grant your
-          first folder. Both published ports bind strictly to loopback:
-          KeepIndex on 5173 and SearXNG on 8888. You can also run natively with
-          Bun.
-        </Paragraph>
-        <ButtonWrapper>
-          <Button element="link" href="/docs" emphasis="primary">
-            Follow the installation guide ↗
-          </Button>
-          <Button
-            element="link"
-            href="https://github.com/PanStudio/keepindex"
-            emphasis="secondary"
-          >
-            Read the source ↗
-          </Button>
-        </ButtonWrapper>
-      </div>
-      <Fragment slot="column2">
-        <ContentTerminalCli />
-      </Fragment>
+  {/* Install */}
+  <Section id="install" gap="7">
+    <ContentWrapper>
+      <Heading tag="h2">Three steps to your first answer</Heading>
+      <Paragraph variant="large" maxWidth={60}>
+        KeepIndex is for one person on one computer. There is no sync and no
+        phone access.
+      </Paragraph>
     </ContentWrapper>
+    <ContentInstallSteps steps={steps} />
   </Section>
 </Layout>

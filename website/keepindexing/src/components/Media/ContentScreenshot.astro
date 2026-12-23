@@ -1,0 +1,100 @@
+---
+import { getImage } from "astro:assets";
+import Paragraph from "@/components/Typography/Paragraph.astro";
+
+interface Props {
+  /** Set to `false` to skip rendering this component and its children. */
+  render?: boolean;
+  /** Capture shown from 48rem up. */
+  src: ImageMetadata;
+  /** Narrow capture shown below 48rem, so its text stays readable. */
+  phoneSrc: ImageMetadata;
+  /** What the capture shows, for anyone who cannot see it. */
+  alt: string;
+  /** How the capture was made. */
+  caption?: string;
+  /** How much of the viewport the wide capture covers. Defaults to `90vw`. */
+  sizes?: string;
+  /** Load at once and first. Set it on the capture in the first screen only. */
+  priority?: boolean;
+}
+
+const {
+  render = true,
+  src,
+  phoneSrc,
+  alt,
+  caption,
+  sizes = "90vw",
+  priority = false,
+} = Astro.props;
+
+const wide = await getImage({
+  src,
+  format: "webp",
+  quality: 82,
+  widths: [900, 1200, 1600, src.width].filter((width) => width <= src.width),
+});
+const narrow = await getImage({
+  src: phoneSrc,
+  format: "webp",
+  quality: 82,
+  widths: [480, 640, phoneSrc.width],
+});
+---
+
+{
+  render && (
+    <figure class="screenshot_wrap">
+      <picture>
+        <source
+          media="(width < 48rem)"
+          srcset={narrow.srcSet.attribute}
+          sizes="92vw"
+          width={phoneSrc.width}
+          height={phoneSrc.height}
+          type="image/webp"
+        />
+        <img
+          class="screenshot_image"
+          src={wide.src}
+          srcset={wide.srcSet.attribute}
+          sizes={sizes}
+          width={src.width}
+          height={src.height}
+          alt={alt}
+          loading={priority ? "eager" : "lazy"}
+          fetchpriority={priority ? "high" : undefined}
+          decoding="async"
+        />
+      </picture>
+      {caption && (
+        <figcaption>
+          <Paragraph variant="small" class="screenshot_caption">
+            {caption}
+          </Paragraph>
+        </figcaption>
+      )}
+    </figure>
+  )
+}
+
+<style is:global>
+  @layer components {
+    .screenshot_wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+
+      .screenshot_image {
+        border: var(--border-width) solid var(--border);
+        border-radius: var(--radius-main);
+      }
+      .screenshot_caption {
+        color: var(--text-2);
+        max-width: 80ch;
+      }
+    }
+  }
+</style>
