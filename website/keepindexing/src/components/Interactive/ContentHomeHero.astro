@@ -19,15 +19,17 @@ const { render = true } = Astro.props;
   render && (
     <div class="homehero_wrap">
       <div class="homehero_intro">
-        <Heading tag="h1" class="homehero_title">
-          Search your world. <em>Keep it yours.</em>
-        </Heading>
-        <div class="homehero_action">
+        <div class="homehero_pitch">
+          <Heading tag="h1" class="homehero_title">
+            Search your world. <em>Keep it yours.</em>
+          </Heading>
           <Paragraph variant="large">
             KeepIndex is a search engine for your own notes, documents and
             browser history. It runs on your computer, answers with the AI model
             you choose, and links each answer to the lines it came from.
           </Paragraph>
+        </div>
+        <div class="homehero_action">
           <ContentTerminalCli
             code={INSTALL_COMMAND}
             title="Install with Docker"
@@ -43,7 +45,7 @@ const { render = true } = Astro.props;
           phoneSrc={answerPhone}
           priority
           alt="KeepIndex answering “What has to happen before the heat pump is installed?” The answer lists loft insulation, a new 32 A circuit and clear space for the outdoor unit. Each point carries citations to two notes and a PDF quote."
-          caption="A real answer from KeepIndex 1.4.0. We gave it ten sample files about a house and asked one question. Gemma 4 26B wrote the answer on the same laptop in 7 seconds."
+          caption="A real answer from KeepIndex 1.4.0. We gave it ten sample files about a house and asked one question. Gemma 4 26B wrote the answer on the same laptop in 6 seconds."
         />
       </div>
     </div>
@@ -56,7 +58,7 @@ const { render = true } = Astro.props;
       width: 100%;
       display: flex;
       flex-direction: column;
-      gap: var(--space-8);
+      gap: var(--space-6);
 
       .homehero_intro {
         display: grid;
@@ -77,12 +79,17 @@ const { render = true } = Astro.props;
         font-style: normal;
         color: var(--heading-accent);
       }
+      .homehero_pitch,
       .homehero_action {
         display: flex;
         flex-direction: column;
         gap: var(--space-5);
         min-width: 0;
       }
+      .homehero_action {
+        gap: var(--space-4);
+      }
+      .homehero_pitch > *,
       .homehero_action > * {
         margin: 0;
       }
