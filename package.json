@@ -26,6 +26,7 @@
   },
   "scripts": {
     "dev": "bun --bun vite",
+    "dev:setup": "bun ./cli/development-env.ts",
     "start": "bun ./cli/keepidx.ts start",
     "keepidx": "bun ./cli/keepidx.ts",
     "typecheck": "tsc -b",
