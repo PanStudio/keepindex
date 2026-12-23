@@ -633,12 +633,32 @@ describe('SearchProviderRegistry request deadline across queued providers', () =
     const startedAt = Date.now()
     const outcome = await registry.search({ ...baseRequest, deadlineMs: 150 })
     const elapsed = Date.now() - startedAt
-    expect(elapsed).toBeLessThan(150 * 1.3)
+    // Two deadlines in a row would take at least 300 ms.
+    expect(elapsed).toBeLessThan(300)
     expect(outcome.outcomes).toHaveLength(3)
     expect(outcome.outcomes.every((o) => !o.ok && o.kind === 'timeout')).toBe(true)
     const queued = outcome.outcomes[2]
     expect(queued && !queued.ok && queued.attempts).toBe(0)
     expect(calls).toEqual(['a', 'b'])
+  })
+
+  test('a queued provider is not started when the deadline timer fires before the clock reaches the deadline', async () => {
+    const calls: string[] = []
+    const hung = (id: string) => createMockProvider({
+      id,
+      onSearch: () => {
+        calls.push(id)
+        return new Promise<ProviderOutcome>(() => {})
+      },
+    })
+    // The clock stands still, as it does for up to a millisecond when a timer fires early.
+    const context = { fetch: globalThis.fetch, now: () => 1_000_000, log: () => {} }
+    const registry = new SearchProviderRegistry([hung('a'), hung('b'), hung('c')], createEmptyProviderStore(), context)
+    const outcome = await registry.search({ ...baseRequest, deadlineMs: 30 })
+    expect(calls).toEqual(['a', 'b'])
+    const queued = outcome.outcomes[2]
+    expect(queued && !queued.ok && queued.kind).toBe('timeout')
+    expect(queued && !queued.ok && queued.attempts).toBe(0)
   })
 })
 

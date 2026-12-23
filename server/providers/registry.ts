@@ -460,6 +460,9 @@ export class SearchProviderRegistry {
     // One clock for the whole request: a provider waiting for a concurrency
     // slot spends the same budget as the ones already running.
     const requestDeadlineAt = this.context.now() + request.deadlineMs
+    // A timer can fire just before the clock reads the deadline, so remember that
+    // it fired: nothing may start after it, however much budget the clock shows.
+    let requestExpired = false
     const plan = this.plan(request)
     let candidates = plan.providers
 
@@ -577,7 +580,7 @@ export class SearchProviderRegistry {
       for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
         const attemptStart = this.context.now()
         const remainingMs = requestDeadlineAt - attemptStart
-        if (remainingMs <= 0) break
+        if (requestExpired || remainingMs <= 0) break
         if (providerRequest.signal?.aborted) {
           // A caller abort before this attempt dispatches nothing: no usage, no breaker change.
           return {
@@ -603,7 +606,10 @@ export class SearchProviderRegistry {
         // SYN-SENT) must not outlive the request deadline: each attempt gets the
         // remaining budget on its signal, not only between attempts.
         const deadline = new AbortController()
-        const deadlineTimer = setTimeout(() => deadline.abort(new DOMException('deadline', 'TimeoutError')), remainingMs)
+        const deadlineTimer = setTimeout(() => {
+          requestExpired = true
+          deadline.abort(new DOMException('deadline', 'TimeoutError'))
+        }, remainingMs)
         const attemptSignal = providerRequest.signal
           ? AbortSignal.any([providerRequest.signal, deadline.signal])
           : deadline.signal
