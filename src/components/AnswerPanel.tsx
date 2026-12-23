@@ -83,11 +83,11 @@ function AnswerMetadataBar() {
         <span className="flex items-center gap-1.5">
           {status === 'thinking' && <><Loader2 className="size-3 animate-spin" /> Retrieving…</>}
           {status === 'writing' && <><Pencil className="size-3" /> Drafting · not yet checked</>}
-          {status === 'unverified' && <span>Evidence checks not run</span>}
+          {status === 'unverified' && <span>Citations not checked</span>}
           {status === 'rejected' && <span className="text-destructive">Answer withheld</span>}
           {status === 'done' && (
-            <span className="flex items-center gap-1.5" title="Citation identifiers resolve and literal checks passed. This is not proof that every claim is correct.">
-              <Check className="size-3" /> Evidence checks passed
+            <span className="flex items-center gap-1.5" title="Each citation points to a supplied source, and literal checks passed. KeepIndex did not check that the sources answer your question.">
+              <Check className="size-3" /> Citations checked
             </span>
           )}
         </span>
@@ -109,7 +109,7 @@ function AnswerMetadataBar() {
           {answerQuality.note}
         </p>
       )}
-      <QueryVitals metrics={answerMetrics} quality={answerQuality} />
+      <QueryVitals metrics={answerMetrics} quality={answerQuality} onlyLocalSources={localSources.length > 0 && localSources.length === totalSources} />
     </div>
   )
 }

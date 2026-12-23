@@ -13,7 +13,10 @@ test.describe('unified search flow', () => {
     await omnibar.press('Enter')
     await waitForText(page, 'Mock AI answer')
     await expect(page.getByText('Follow-up 1?')).toBeVisible()
-    await expect(page.getByText('Evidence checks passed')).toBeVisible()
+    await expect(page.getByText('Citations checked')).toBeVisible()
+    await page.getByText('Query vitals').click()
+    await expect(page.getByText('KeepIndex did not check that these sources answer your question.')).toBeVisible()
+    await expect(page.getByText(/strong|mixed|weak/i)).toHaveCount(0)
   })
 
   test('follow-ups retain the conversation and earlier citation targets', async ({ page }) => {
@@ -24,7 +27,7 @@ test.describe('unified search flow', () => {
     const omnibar = page.getByPlaceholder('Ask anything... search web + vault')
     await omnibar.fill('How does Cedar Gateway work?')
     await omnibar.press('Enter')
-    await expect(page.getByText('Evidence checks passed')).toBeVisible()
+    await expect(page.getByText('Citations checked')).toBeVisible()
     await page.getByRole('textbox', { name: 'Follow-up question' }).fill('What about retries?')
     await page.getByRole('button', { name: 'Send follow-up' }).click()
     const history = page.getByRole('region', { name: 'Earlier in this conversation' })

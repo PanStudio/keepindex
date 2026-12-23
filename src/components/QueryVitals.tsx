@@ -1,7 +1,8 @@
-import { Gauge, Leaf, ShieldCheck, Zap } from 'lucide-react'
+import { Gauge, Leaf, Zap } from 'lucide-react'
 import type { GroundingAssessment, QueryMetrics } from '@/stores/app-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { COMPUTE_PROFILES, estimateQueryImpact, getProfileWatts } from '@/lib/query-impact'
+import { citationSummary } from '@/lib/citation-summary'
 import { cn } from '@/lib/utils'
 
 function formatUsd(value: number): string {
@@ -19,10 +20,13 @@ function formatDuration(ms: number | null): string {
 export function QueryVitals({
   metrics,
   quality,
+  onlyLocalSources = false,
   className,
 }: {
   metrics: QueryMetrics | null
   quality?: GroundingAssessment | null
+  /** The answer used the person's own files and nothing else. */
+  onlyLocalSources?: boolean
   className?: string
 }) {
   const showQueryMetrics = useSettingsStore((state) => state.showQueryMetrics)
@@ -42,11 +46,6 @@ export function QueryVitals({
     : null
   const watts = getProfileWatts(computeProfile, customPowerWatts)
   const profileLabel = computeProfile === 'custom' ? 'Custom profile' : COMPUTE_PROFILES[computeProfile].label
-  const qualityTone = quality?.status === 'strong'
-    ? 'text-primary'
-    : quality?.status === 'weak' || quality?.status === 'ungrounded'
-      ? 'text-destructive'
-      : 'text-[oklch(0.68_0.13_75)]'
 
   return (
     <details className={cn('group rounded-xl border border-border/55 bg-muted/15', className)}>
@@ -60,14 +59,15 @@ export function QueryVitals({
             <span>TTFT {formatDuration(metrics.timeToFirstTokenMs)}</span>
           </>
         )}
-        {quality && <span className={cn('inline-flex items-center gap-1 font-semibold', qualityTone)}><ShieldCheck className="size-3" /> {quality.citationCoveragePct}% citation coverage</span>}
+        {quality && <span>Citations on {quality.citationCoveragePct}% of claims</span>}
         <span className="ml-auto text-[9px] uppercase tracking-wider group-open:text-foreground">details</span>
       </summary>
       <div className="grid gap-3 border-t border-border/45 px-3 py-3 text-[11px] text-muted-foreground sm:grid-cols-2">
         {quality && (
           <div className="rounded-lg border border-border/45 bg-background/45 p-2.5">
-            <p className={cn('flex items-center gap-1.5 font-semibold capitalize', qualityTone)}><ShieldCheck className="size-3.5" /> {quality.status} citation coverage</p>
-            <p className="mt-1 leading-relaxed">{quality.citationCoveragePct}% of long claim segments carry a nearby citation; {quality.citedSourceCount}/{quality.sourceCount} sources are cited.</p>
+            <p className="font-semibold text-foreground">Citations</p>
+            <p className="mt-1 leading-relaxed">{citationSummary(quality.citationCoveragePct, onlyLocalSources)}</p>
+            <p className="mt-1 leading-relaxed">{quality.citedSourceCount} of {quality.sourceCount} sources are cited.</p>
             {quality.invalidCitations.length > 0 && <p className="mt-1 text-destructive">Invalid IDs: {quality.invalidCitations.join(', ')}</p>}
             <p className="mt-1 text-[10px]">{quality.note}</p>
           </div>

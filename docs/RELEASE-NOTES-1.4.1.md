@@ -9,6 +9,12 @@ KeepIndex v1.4.1 fixes local search. Questions in plain words now find the right
 * **One unfamiliar word no longer hides a note**: a short question can include an ordinary word your notes do not use, as long as a note covers enough of the rest.
 * **Finding nothing still means nothing**: when a name, a number or a term such as `F#` is not in your notes, KeepIndex says so and does not cite other notes.
 
+## Clearer wording about citations
+
+* **No more "strong" answers**: the details under an answer called its citations strong, mixed or weak. That measured how many claims carry a citation, not whether the cited notes are about your question. The details now give the percentage and say that KeepIndex did not check this.
+* **"Citations checked"** replaces "Evidence checks passed" under an answer, and "Checked answer" on saved answers.
+* The API fields keep their names and values, including `status`.
+
 ## Search providers
 
 * **No search starts after the deadline**: a search that was still waiting for its turn when time ran out could start anyway and count as a failed attempt. It no longer starts.
@@ -24,7 +30,7 @@ KeepIndex v1.4.1 fixes local search. Questions in plain words now find the right
 * **Single letters**: a single letter in a note counts only as a capital. `C` does not find "written in c".
 * **First search for a short term**: the first search for a term of one or two letters reads through your stored notes. In a test with 35,000 passages this took under one second. Later searches for the same term are faster until the index changes.
 * **Collections**: saved items still use the old rules for short terms.
-* **Citation coverage is not relevance**: the percentage shown with an answer says how many of its claims carry a citation. It does not say whether the cited notes answer the question.
+* **Relevance is not checked**: an answer can cite notes that do not answer your question. Open the citations when it matters.
 
 ## Upgrade
 

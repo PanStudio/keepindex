@@ -75,7 +75,7 @@ The list view supports multi-criteria filtering:
 * **Search**: full-text search across titles, notes, and retained excerpts.
 * **Item Kind**: filter by `answer`, `research`, `search`, `passage`, `source`, `sources`, or `note`.
 * **Source Type**: filter by evidence origin (`web`, `history`, or `local`).
-* **Answer Status**: filter by verification status (`accepted`, `extractive`, `unverified`, `failed_draft`, or `legacy`).
+* **Answer Status**: filter by how the answer was checked (`accepted`, `extractive`, `unverified`, `failed_draft`, or `legacy`).
 * **Date Range**: filter items captured before or after specific dates.
 
 ### Bulk Actions
@@ -98,7 +98,7 @@ Selecting an item displays its complete record in the detail panel.
 * **User Note**: Markdown-capable note field for your thoughts, syntheses, or follow-ups.
 * **Tags**: add, view, or remove tags.
 * **Collection Memberships**: assign or remove collections from an inline picker.
-* **Status Badges**: visual indicators show verification status, including Checked answer (`accepted`), Source excerpts (`extractive`), Unverified answer (`unverified`), Failed draft (`failed_draft`), and Saved before v1.2 (`legacy`).
+* **Status Badges**: visual indicators show how an answer was checked: Citations checked (`accepted`; its citations resolve, but KeepIndex did not check that the sources answer the question), Source excerpts (`extractive`), Unverified answer (`unverified`), Failed draft (`failed_draft`), and Saved before v1.2 (`legacy`).
 
 ### Version History
 

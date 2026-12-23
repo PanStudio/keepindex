@@ -45,7 +45,7 @@ export function ResearchReportMetadataBar() {
         <span>{totalSources} sources</span>
         {timeTaken != null && <span>{timeTaken}s</span>}
       </div>
-      <QueryVitals metrics={researchMetrics} quality={researchQuality} />
+      <QueryVitals metrics={researchMetrics} quality={researchQuality} onlyLocalSources={totalSources > 0 && !researchSources?.web?.length && !researchSources?.saved?.length} />
     </div>
   )
 }

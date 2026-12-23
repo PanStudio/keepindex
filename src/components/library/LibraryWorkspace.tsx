@@ -42,7 +42,7 @@ export function statusBadge(item: Pick<LibraryItemSummary, 'answerStatus' | 'ori
   if (item.answerStatus === 'legacy') return { label: 'Saved before v1.2', tone: 'muted' }
   if (item.answerStatus === 'unverified') return { label: 'Unverified answer', tone: 'warn' }
   if (item.answerStatus === 'extractive') return { label: 'Source excerpts', tone: 'ok' }
-  if (item.answerStatus === 'accepted') return { label: 'Checked answer', tone: 'ok' }
+  if (item.answerStatus === 'accepted') return { label: 'Citations checked', tone: 'muted' }
   if (item.kind === 'note') return { label: 'Your note', tone: 'muted' }
   return null
 }
