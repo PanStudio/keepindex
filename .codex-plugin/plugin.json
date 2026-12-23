@@ -1,6 +1,6 @@
 {
   "name": "keepindex",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Search your folders, Obsidian vaults and saved Collections through your own KeepIndex, read-only and with citations.",
   "author": {
     "name": "Panmorphic"

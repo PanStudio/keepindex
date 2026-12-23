@@ -19,8 +19,8 @@ contact:
 repository-code: "https://github.com/panmorphic/keepindex"
 url: "https://keepindex.ing/"
 license: Apache-2.0
-version: "1.4.0"
-date-released: "2026-12-13"
+version: "1.4.1"
+date-released: "2026-12-23"
 keywords:
   - "private search"
   - "local-first"
