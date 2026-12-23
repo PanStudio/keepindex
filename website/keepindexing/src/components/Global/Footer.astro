@@ -128,22 +128,14 @@ const { render = true } = Astro.props;
         </div>
 
         <div class="footer_bottom">
-          <p class="footer_copyright text-style-small">
-            &copy; <span id="year">{new Date().getFullYear()}</span> Panmorphic.
-            KeepIndex is open source under Apache-2.0.
+          <p class="footer_credit text-style-small">
+            KeepIndex by Panmorphic. Open source under Apache-2.0.
           </p>
         </div>
       </div>
     </footer>
   )
 }
-
-<script>
-  const year = document.querySelector<HTMLSpanElement>("#year");
-  if (year) {
-    year.textContent = new Date().getFullYear().toString();
-  }
-</script>
 
 <style is:global>
   @layer components {
@@ -255,7 +247,7 @@ const { render = true } = Astro.props;
       }
     }
 
-    .footer_copyright {
+    .footer_credit {
       color: var(--brand-stone);
     }
   }
