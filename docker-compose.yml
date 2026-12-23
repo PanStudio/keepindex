@@ -5,7 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: keepindex:local
+    image: ${KEEPINDEX_IMAGE:-keepindex:local}
     restart: unless-stopped
     init: true
     ports:

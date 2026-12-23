@@ -36,7 +36,7 @@ Follow this walkthrough to configure KeepIndex, index a note, generate an answer
 
 1. **Start the stack**: clone the repository, copy `.env.example` to `.env`, and start the containers:
    ```bash
-   git clone https://github.com/PanStudio/keepindex.git
+   git clone https://github.com/panmorphic/keepindex.git
    cd keepindex
    cp .env.example .env
    docker compose up -d --build
@@ -52,7 +52,7 @@ Follow this walkthrough to configure KeepIndex, index a note, generate an answer
 Install Docker Desktop or Docker Engine with Compose. For AI answers, connect a local model runtime or explicitly select a remote AI endpoint; Docker does not automatically download a model. See [local inference](docs/LOCAL-INFERENCE.md) for local runtimes and remote gateways.
 
 ```bash
-git clone https://github.com/PanStudio/keepindex.git
+git clone https://github.com/panmorphic/keepindex.git
 cd keepindex
 cp .env.example .env
 # Set LLM_URL to your preferred AI endpoint; choose a model that fits your RAM.
@@ -184,16 +184,28 @@ docker compose down                 # remove containers; retain named volumes
 # docker compose down -v deletes the local index and app state; original files remain.
 ```
 
-For native development, install Bun, Docker, and optional document extractors:
+To develop KeepIndex, use a separate clone from the one you run every day. Install Bun, Docker, and optional document extractors, then mark the clone as a development checkout before you start any containers:
 
 ```bash
 bun install --frozen-lockfile
-# .env.local overrides .env in Bun: use native loopback provider URLs here.
-# LLM_URL=http://127.0.0.1:8080
-# SEARXNG_URL=http://127.0.0.1:8888
+bun run dev:setup
+```
+
+`dev:setup` updates `.env` so that Docker Compose in this clone uses its own `keepindex-dev` project, image, and volumes, on ports `5273` and `8988`. Your installed KeepIndex keeps its data and ports `5173` and `8888`. Without this step, `docker compose up` in any clone replaces the containers of your installed KeepIndex, because every clone shares the project name `keepindex`. The command refuses to run in the folder your installed KeepIndex was started from.
+
+```bash
+# Native development at http://localhost:5273
 docker compose up -d searxng
 bun run dev
+
+# Or the full container stack on the same port
+docker compose up -d --build
+
+# Remove the development stack and its data
+docker compose -p keepindex-dev down -v
 ```
+
+`.env.local` overrides `.env` in Bun. For native development, set `LLM_URL` there to a native address such as `http://127.0.0.1:8080`.
 
 The native CLI supports `bun run keepidx doctor`, `status`, `status --json`, `open`, and `start --detach`. It checks the environment in which it runs; a host CLI cannot inspect Docker's internal database mount or resolve every Docker-only hostname. For the exact running stack, inspect `docker compose ps` and `curl -fsS http://localhost:5173/api/health`.
 
@@ -239,10 +251,10 @@ Settings contains local state export, restore, and reset controls. Exports can c
 
 ## Citing
 
-To cite KeepIndex in your work, use GitHub's **Cite this repository** button on [the repository page](https://github.com/PanStudio/keepindex). It gives APA and BibTeX entries from the repository's `CITATION.cff`.
+To cite KeepIndex in your work, use GitHub's **Cite this repository** button on [the repository page](https://github.com/panmorphic/keepindex). It gives APA and BibTeX entries from the repository's `CITATION.cff`.
 
 ## License
 
 Copyright 2026 Anthony Kougkas. Licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-Part of PanStudio. Questions: contact@pancode.dev
+Part of Panmorphic. Questions: contact@pancode.dev

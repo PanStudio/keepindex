@@ -8,15 +8,15 @@ authors:
   - family-names: Kougkas
     given-names: Anthony
     orcid: "https://orcid.org/0000-0003-3943-663X"
-    affiliation: PanStudio
-  - name: PanStudio
-    website: "https://github.com/PanStudio"
+    affiliation: Panmorphic
+  - name: Panmorphic
+    website: "https://github.com/panmorphic"
 contact:
   - family-names: Kougkas
     given-names: Anthony
     orcid: "https://orcid.org/0000-0003-3943-663X"
-    affiliation: PanStudio
-repository-code: "https://github.com/PanStudio/keepindex"
+    affiliation: Panmorphic
+repository-code: "https://github.com/panmorphic/keepindex"
 url: "https://keepindex.ing/"
 license: Apache-2.0
 version: "1.4.0"

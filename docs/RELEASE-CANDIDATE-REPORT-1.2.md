@@ -1,6 +1,6 @@
 # KeepIndex v1.2 Release Candidate Report
 
-## December 1, 2026 validation on the PanStudio branch
+## December 1, 2026 validation on the migration branch
 
 Runtime: Docker Desktop on a Windows/WSL2 workstation, the full Compose stack (KeepIndex and SearXNG), the maintainer's Obsidian vault mounted read-only (2,233 files, 29,891 chunks indexed), and the maintainer's remote LiteLLM gateway selected as the AI connection with `dynamo/gemma-4-26b-a4b-it` for answers and `dynamo/text-embedding-nomic-embed-text-v2-moe` for embeddings. The September local Lemonade default was not re-measured. No vault content is recorded in this repository.
 
