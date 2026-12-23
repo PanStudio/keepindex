@@ -590,7 +590,8 @@ describe('grounded answer degradation', () => {
     }
 
     expect(llmCalls).toBe(2)
-    expect(stream).toContain('stopped instead of returning an empty result')
+    expect(stream).toContain('spent its whole reply thinking and gave no answer, although KeepIndex asked it not to think')
+    expect(stream).toContain('turn thinking off where this model runs')
     expect(stream).toContain('"type":"error"')
     expect(stream).not.toContain('"type":"done"')
     expect(record.outcome).toBe('interrupted')
