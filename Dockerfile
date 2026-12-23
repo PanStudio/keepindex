@@ -8,6 +8,9 @@ RUN bun install --frozen-lockfile
 FROM dependencies AS build
 COPY . .
 RUN bun run build
+# COPY keeps the file modes of the checkout. A clone made with a private umask
+# would otherwise give the runtime user files it cannot read.
+RUN chmod -R u=rwX,go=rX package.json LICENSE NOTICE dist server shared cli
 
 FROM oven/bun:1.3.10-debian AS runtime
 WORKDIR /app
@@ -25,12 +28,12 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates pandoc poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 
-COPY package.json LICENSE NOTICE ./
+COPY --from=build /app/package.json /app/LICENSE /app/NOTICE ./
 COPY --from=dependencies /app/node_modules/hono ./node_modules/hono
 COPY --from=build /app/dist ./dist
-COPY --chown=bun:bun server ./server
-COPY --chown=bun:bun shared ./shared
-COPY --chown=bun:bun cli ./cli
+COPY --from=build --chown=bun:bun /app/server ./server
+COPY --from=build --chown=bun:bun /app/shared ./shared
+COPY --from=build --chown=bun:bun /app/cli ./cli
 
 RUN mkdir -p /data /home/keepindex/documents \
   && chown -R bun:bun /data /home/keepindex
