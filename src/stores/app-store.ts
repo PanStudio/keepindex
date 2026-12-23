@@ -627,7 +627,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
                 isLoading: false,
                 isThinking: false,
                 relatedQuestionsLoading: false,
-                ...setError('The model finished without producing an answer. KeepIndex stopped the empty response; retry or choose a non-reasoning model.'),
+                ...setError('The model finished without producing an answer. Ask again, or choose another model in Settings.'),
               })
               return false
             }

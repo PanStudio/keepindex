@@ -132,6 +132,7 @@ import {
   type FusionSelectionCounts,
   type RankedResult,
 } from './retrieval'
+import { emptyAnswerMessage } from './empty-answer'
 import { shortTermsInQuery, splitFraming } from './short-terms'
 import { hydratePublicSources } from './source-hydration'
 import { createLibraryService, type RecallCandidate } from './library'
@@ -1348,6 +1349,17 @@ class IncompleteLlmStreamError extends Error {
   ) {
     super(message)
     this.name = 'IncompleteLlmStreamError'
+  }
+}
+
+/** The model finished normally and wrote nothing. Its message is safe to show. */
+class EmptyAnswerError extends IncompleteLlmStreamError {
+  readonly publicMessage: string
+
+  constructor(model: string | null | undefined, metrics: LlmStreamMetrics, thinkingRequested: boolean,
+    recordedReason = 'model exhausted its response budget while reasoning and produced no answer') {
+    super(recordedReason, metrics)
+    this.publicMessage = emptyAnswerMessage({ model, thought: (metrics.reasoningCharacters ?? 0) > 0, thinkingRequested })
   }
 }
 
@@ -5702,6 +5714,7 @@ ${generationPolicy.compactContext ? 'Compact-model policy: answer narrowly, avoi
         },
       })
       actualModel = getInferenceResponseModel(llmRes) ?? actualModel
+      if (!answerText.trim()) throw new EmptyAnswerError(actualModel, metrics, decision.thinking)
 
       await stream.writeSSE({
         event: 'message',
@@ -5755,7 +5768,7 @@ ${generationPolicy.compactContext ? 'Compact-model policy: answer narrowly, avoi
         })
         await stream.writeSSE({
           event: 'message',
-          data: JSON.stringify({ type: 'error', data: err instanceof InferenceModelLoadError ? err.message : ENGINE_UNAVAILABLE_MESSAGE, requestId }),
+          data: JSON.stringify({ type: 'error', data: err instanceof InferenceModelLoadError ? err.message : err instanceof EmptyAnswerError ? err.publicMessage : ENGINE_UNAVAILABLE_MESSAGE, requestId }),
         })
       }
     } finally {
@@ -6614,10 +6627,7 @@ Answer only this question using the supplied evidence. Cite every factual senten
         }
 
         if (!answerText.trim()) {
-          throw new IncompleteLlmStreamError(
-            'model exhausted its response budget while reasoning and produced no answer',
-            metrics
-          )
+          throw new EmptyAnswerError(actualModel ?? targetModel, metrics, decision.thinking)
         }
         if (metrics.finishReason === 'length') {
           const finishGroundingAssessment = executionTrace.start('grounding_assessment')
@@ -6822,8 +6832,8 @@ Answer only this question using the supplied evidence. Cite every factual senten
             metadata: { retrievalDiagnostics },
           })
           const publicError = err instanceof InferenceModelLoadError ? err.message
-            : err instanceof IncompleteLlmStreamError && !answerText.trim()
-              ? 'The model used its response budget without producing an answer. KeepIndex stopped instead of returning an empty result; please retry or choose a non-reasoning model.'
+            : err instanceof EmptyAnswerError
+              ? err.publicMessage
               : ENGINE_UNAVAILABLE_MESSAGE
           await stream.writeSSE({
             event: 'message',
@@ -7556,10 +7566,8 @@ Return the research report using these headings: # Executive Summary; ## Key Fin
           })
           synthesisModel = getInferenceResponseModel(llmResponse) ?? synthesisModel
           if (!reportText.trim()) {
-            throw new IncompleteLlmStreamError(
-              'research synthesis produced no user-facing answer',
-              synthesisMetrics
-            )
+            throw new EmptyAnswerError(synthesisModel ?? targetModel, synthesisMetrics, decision.thinking,
+              'research synthesis produced no user-facing answer')
           }
           if (synthesisMetrics.finishReason === 'length') {
             throw new IncompleteLlmStreamError(
@@ -7574,7 +7582,9 @@ Return the research report using these headings: # Executive Summary; ## Key Fin
           synthesisError = error instanceof Error ? error.message : 'Model stream interrupted'
           await writeEvent('warning', {
             stage: 'synthesizing',
-            message: 'The model stream was interrupted; preserving streamed content and source coverage.',
+            message: error instanceof EmptyAnswerError
+              ? `${error.publicMessage} Showing the evidence found instead.`
+              : 'The model stream was interrupted; preserving streamed content and source coverage.',
             detail: error instanceof Error ? error.message : undefined,
           })
         }
