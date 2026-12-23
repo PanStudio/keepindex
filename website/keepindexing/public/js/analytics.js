@@ -89,7 +89,7 @@
   show();
 
   const installCommand =
-    /\b(docker\s+compose\s+up|keepidx\s+start|git\s+clone\s+https:\/\/github\.com\/PanStudio\/keepindex)\b/;
+    /\b(docker\s+compose\s+up|keepidx\s+start|git\s+clone\s+https:\/\/github\.com\/panmorphic\/keepindex)\b/;
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const copy = target?.closest("[data-copy]");

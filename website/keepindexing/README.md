@@ -23,4 +23,4 @@ Optional Google Analytics 4 with Consent Mode v2 mirrors `pancode.dev`. Set `PUB
 
 ## Deploy
 
-See [deploy/README.md](deploy/README.md) and [deploy/RELEASE-STEPS.md](deploy/RELEASE-STEPS.md). `.github/workflows/pages.yml` builds and publishes the static `dist/` output from `PanStudio/keepindex` to GitHub Pages for `keepindex.ing`. It never deploys the private application.
+See [deploy/README.md](deploy/README.md) and [deploy/RELEASE-STEPS.md](deploy/RELEASE-STEPS.md). `.github/workflows/pages.yml` builds and publishes the static `dist/` output from `panmorphic/keepindex` to GitHub Pages for `keepindex.ing`. It never deploys the private application.

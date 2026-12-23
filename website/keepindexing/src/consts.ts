@@ -6,7 +6,7 @@ export const SITE_TAGLINE = "Search your world. Keep it yours.";
 export const SITE_DESCRIPTION =
   "Private search on your computer. Your choice of AI. Search selected folders, vaults, browser history, and the web with KeepIndex. Install locally; keep your own index.";
 /** Commands that install and start the app. */
-export const INSTALL_COMMAND = `git clone https://github.com/PanStudio/keepindex
+export const INSTALL_COMMAND = `git clone https://github.com/panmorphic/keepindex
 cd keepindex
 docker compose up -d --build`;
 /** Canonical origin. Resolves canonical URLs, social images, and the sitemap. */
