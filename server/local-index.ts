@@ -22,6 +22,7 @@ import {
   type IndexedSourceKind,
 } from './document-extraction'
 import { normalizeSemanticVersions } from './retrieval'
+import { needsTextLookup, shortTermsInText, textLookupGlob } from './short-terms'
 
 // Credential keywords are word-bounded on whitespace as well as punctuation:
 // real secret files are routinely named "pypi token foo.md" or "API KEY x.md".
@@ -212,6 +213,12 @@ export function chunkScoringTokens(chunk: Pick<KnowledgeChunk, 'fileName' | 'met
   )
 }
 
+/** Short terms the full-text index cannot hold, read from the same fields. */
+function chunkShortTerms(chunk: Pick<KnowledgeChunk, 'fileName' | 'metadata'>, text: string): string[] {
+  const stem = chunk.fileName.replace(/\.[A-Za-z0-9]+$/, '')
+  return [stem, ...(chunk.metadata?.aliases ?? []), ...(chunk.metadata?.tags ?? []), text].flatMap(shortTermsInText)
+}
+
 /** Computes the per-chunk ranking fields. Idempotent; returns the token count. */
 export function prepareChunkForScoring(chunk: KnowledgeChunk): number {
   // Existing snapshots may predate HTML cleanup, so sanitize again. The
@@ -222,9 +229,14 @@ export function prepareChunkForScoring(chunk: KnowledgeChunk): number {
   const tokens = chunkScoringTokens({ fileName: chunk.fileName, metadata: chunk.metadata, searchContent: chunk.searchContent })
   const termFreqs = new Map<string, number>()
   for (const token of tokens) termFreqs.set(token, (termFreqs.get(token) ?? 0) + 1)
+  // Not counted in docLength, which must keep matching the stored token_count.
+  for (const term of chunkShortTerms(chunk, chunk.searchContent)) termFreqs.set(term, (termFreqs.get(term) ?? 0) + 1)
   chunk.termFreqs = termFreqs
   chunk.docLength = tokens.length
-  chunk.nameTokens = new Set(tokenizeSearchTerms(`${chunk.fileName} ${aliases}`))
+  chunk.nameTokens = new Set([
+    ...tokenizeSearchTerms(`${chunk.fileName} ${aliases}`),
+    ...chunkShortTerms({ fileName: chunk.fileName, metadata: { aliases: chunk.metadata?.aliases } }, ''),
+  ])
   chunk.pathTokens = new Set(tokenizeSearchTerms(chunk.filePath.slice(0, chunk.filePath.length - chunk.fileName.length)))
   return tokens.length
 }
@@ -235,7 +247,7 @@ export function sha1(value: string): string {
 
 /** Stable while a passage's file, coordinates, and text are unchanged. */
 export function stableChunkId(filePath: string, startLine: number, endLine: number, contentHash: string): string {
-  return sha1(`${filePath} ${startLine} ${endLine} ${contentHash}`).slice(0, 32)
+  return sha1(`${filePath}\0${startLine}\0${endLine}\0${contentHash}`).slice(0, 32)
 }
 
 export function metadataFallback(fullPath: string, fileName: string, size: number, modifiedAt: number, obsidianRoot: boolean): {
@@ -556,11 +568,13 @@ const CHUNK_COLUMNS = 'c.rowid AS rowid, c.id, c.file_path, c.file_name, c.conte
 
 export class LocalIndexStore {
   private cachedStats: LocalIndexStats | null = null
+  private readonly cachedTextMatches = new Map<string, number[]>()
 
   constructor(private readonly db: SqliteDatabase, private readonly now: () => number = Date.now) {}
 
   invalidateStats(): void {
     this.cachedStats = null
+    this.cachedTextMatches.clear()
   }
 
   stats(): LocalIndexStats {
@@ -594,6 +608,37 @@ export class LocalIndexStore {
       `SELECT term, doc FROM knowledge_fts_vocab WHERE term IN (${unique.map(() => '?').join(', ')})`
     ).all(...unique))
     for (const row of rows) output.set(String(row.term ?? ''), Number(row.doc ?? 0))
+    for (const term of unique) {
+      if (needsTextLookup(term)) output.set(term, this.textMatches(term).length)
+    }
+    return output
+  }
+
+  /**
+   * Rows that hold a short term, from the note text and, for a two-letter term,
+   * the index too. One scan per term, kept until the index changes.
+   */
+  private textMatches(term: string): number[] {
+    const cached = this.cachedTextMatches.get(term)
+    if (cached) return cached
+    const matches = new Set<number>()
+    if (/^[a-z]{2}$/.test(term)) {
+      const indexed = asRows(prepare(this.db, 'SELECT rowid FROM knowledge_fts WHERE knowledge_fts MATCH ?').all(`"${term}"`))
+      for (const row of indexed) matches.add(Number(row.rowid))
+    }
+    const glob = textLookupGlob(term)
+    const rows = asRows(prepare(
+      this.db,
+      `SELECT ${CHUNK_COLUMNS} FROM knowledge_chunks c
+       WHERE c.fts_state = 1 AND (' ' || c.content || ' ' GLOB ? OR ' ' || c.file_name || ' ' GLOB ? OR c.metadata_json GLOB ?)`
+    ).all(glob, glob, glob))
+    for (const row of rows) {
+      const chunk = rowToChunk(row)
+      if (chunkShortTerms(chunk, cleanKnowledgeText(chunk.content, chunk.fileName)).includes(term)) matches.add(Number(row.rowid))
+    }
+    const output = Array.from(matches)
+    if (this.cachedTextMatches.size >= 64) this.cachedTextMatches.clear()
+    this.cachedTextMatches.set(term, output)
     return output
   }
 
@@ -671,8 +716,18 @@ export class LocalIndexStore {
     limit: number
   }): KnowledgeChunk[] {
     const quote = (term: string) => `"${term.replace(/"/g, '""')}"`
-    const required = Array.from(new Set(input.required))
-    const optional = Array.from(new Set(input.optional)).filter((term) => !required.includes(term))
+    const allRequired = Array.from(new Set(input.required))
+    const allOptional = Array.from(new Set(input.optional)).filter((term) => !allRequired.includes(term))
+    const required = allRequired.filter((term) => !needsTextLookup(term))
+    const optional = allOptional.filter((term) => !needsTextLookup(term))
+    const requiredText = allRequired.filter(needsTextLookup)
+    const requiredRows = requiredText.length > 0
+      ? requiredText.map((term) => this.textMatches(term)).reduce((left, right) => {
+          const present = new Set(right)
+          return left.filter((rowid) => present.has(rowid))
+        })
+      : null
+    if (requiredRows?.length === 0) return []
     const clauses: string[] = required.map(quote)
     // Optional terms stay in the expression even when a required term already
     // restricts the match, because bm25 ranks by every phrase it contains.
@@ -680,25 +735,48 @@ export class LocalIndexStore {
       const disjunction = optional.map(quote).join(' OR ')
       clauses.push(required.length > 0 ? `(${disjunction} OR ${required.map(quote).join(' OR ')})` : disjunction)
     }
-    if (clauses.length === 0) return []
     const excluded = Array.from(new Set(input.excluded ?? [])).filter((term) => /^[a-z0-9_]{2,}$/.test(term))
-    const match = `${clauses.length > 1 ? clauses.map((clause) => `(${clause})`).join(' AND ') : clauses[0]}${excluded.map((term) => ` NOT ${quote(term)}`).join('')}`
+    const match = clauses.length === 0 ? '' : `${clauses.length > 1 ? clauses.map((clause) => `(${clause})`).join(' AND ') : clauses[0]}${excluded.map((term) => ` NOT ${quote(term)}`).join('')}`
     const limit = Math.max(1, Math.min(4000, Math.trunc(input.limit)))
     const filter = this.filterSql(input.filter, true)
-    const rows = asRows(prepare(
-      this.db,
-      `SELECT ${CHUNK_COLUMNS}
-       FROM knowledge_fts f
-       JOIN knowledge_chunks c ON c.rowid = f.rowid
-       WHERE knowledge_fts MATCH ? AND ${filter.where.join(' AND ')}
-       ORDER BY bm25(knowledge_fts)
-       LIMIT ?`
-    ).all(match, ...filter.values, limit))
-    return rows.map((row) => {
-      const chunk = rowToChunk(row)
-      prepareChunkForScoring(chunk)
-      return chunk
-    })
+    const byRow = new Map<number, KnowledgeChunk>()
+    const collect = (rows: Row[]) => {
+      for (const row of rows) {
+        const rowid = Number(row.rowid)
+        if (byRow.has(rowid)) continue
+        const chunk = rowToChunk(row)
+        prepareChunkForScoring(chunk)
+        byRow.set(rowid, chunk)
+      }
+    }
+    if (match) {
+      collect(asRows(prepare(
+        this.db,
+        `SELECT ${CHUNK_COLUMNS}
+         FROM knowledge_fts f
+         JOIN knowledge_chunks c ON c.rowid = f.rowid
+         WHERE knowledge_fts MATCH ? AND ${filter.where.join(' AND ')}
+         ${requiredRows ? 'AND c.rowid IN (SELECT value FROM json_each(?))' : ''}
+         ORDER BY bm25(knowledge_fts)
+         LIMIT ?`
+      ).all(match, ...filter.values, ...(requiredRows ? [JSON.stringify(requiredRows)] : []), limit)))
+    }
+    // Rows found by their text join the pool even when no indexed word matches.
+    // The caller applies required and excluded words to every candidate.
+    const textRows = requiredRows
+      ? (required.length === 0 ? [requiredRows] : [])
+      : allOptional.filter(needsTextLookup).map((term) => this.textMatches(term))
+    for (const rowids of textRows) {
+      if (rowids.length === 0) continue
+      collect(asRows(prepare(
+        this.db,
+        `SELECT ${CHUNK_COLUMNS} FROM knowledge_chunks c
+         WHERE c.rowid IN (SELECT value FROM json_each(?)) AND ${filter.where.join(' AND ')}
+         ORDER BY c.modified_at DESC, c.rowid
+         LIMIT ?`
+      ).all(JSON.stringify(rowids), ...filter.values, limit)))
+    }
+    return Array.from(byRow.values())
   }
 
   /** Structural browsing (tag:, ext:, path:, dates) without query terms. */
@@ -1116,7 +1194,7 @@ export async function refreshResource(store: LocalIndexStore, options: {
     const chunks = chunkText(extracted.text, 1100, 180, file.fileName)
     const admitted = chunks.slice(0, Math.max(0, options.limits.maxChunks - chunkCount))
     if (admitted.length < chunks.length) capped = true
-    const contentHash = sha1(`${LOCAL_INDEX_FORMAT} ${extracted.text}`)
+    const contentHash = sha1(`${LOCAL_INDEX_FORMAT}\0${extracted.text}`)
     const status: ManifestRow['status'] = admitted.length === 0 ? 'empty' : extracted.metadata.metadataOnly ? 'metadata' : 'indexed'
     const manifestRow: PendingFileWrite['manifest'] = {
       filePath: file.fullPath,

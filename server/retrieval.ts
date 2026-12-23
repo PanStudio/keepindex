@@ -7,6 +7,8 @@
  * inferred from live search behaviour.
  */
 
+import { restoreQuerySubject } from './short-terms'
+
 export type RankedSearchResult = {
   title: string
   url: string
@@ -361,8 +363,8 @@ export function deriveLocalRetrievalQueries(input: string, limit = 3): string[] 
     const questions = original.split(/\?(?:\s+|$)|[;\n]+|\.(?=\s+[A-Z])/)
       .map((clause) => clause.trim())
       .filter((clause) => clause && !/^(?:cite|quote|do not|exclude|verify|report)\b/i.test(clause))
-      .map((clause) => derivePrimaryRetrievalQuery(clause) || clause)
-    return [...new Set([privateSubject, ...questions, derivePrimaryRetrievalQuery(original)].filter((value): value is string => !!value))].slice(0, boundedLimit)
+      .map((clause) => restoreQuerySubject(clause, derivePrimaryRetrievalQuery(clause) || clause))
+    return [...new Set([privateSubject, ...questions, restoreQuerySubject(original, derivePrimaryRetrievalQuery(original))].filter((value): value is string => !!value))].slice(0, boundedLimit)
   }
 
   const titleTerms = new Set(tokenizeQuery(title))

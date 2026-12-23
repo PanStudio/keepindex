@@ -132,6 +132,7 @@ import {
   type FusionSelectionCounts,
   type RankedResult,
 } from './retrieval'
+import { shortTermsInQuery, splitFraming } from './short-terms'
 import { hydratePublicSources } from './source-hydration'
 import { createLibraryService, type RecallCandidate } from './library'
 import { registerLibraryRoutes, type LocalExcerptState } from './library-routes'
@@ -2874,12 +2875,27 @@ function attachLocalRetrievalDiagnostics<T extends readonly unknown[]>(
   return results
 }
 
+/** True when every word of the note's title is one of the query's words. */
+function titleIsCovered(chunk: KnowledgeChunk, queryTokens: readonly string[]): boolean {
+  const title = tokenizeQuery(chunk.fileName.replace(/\.[A-Za-z0-9]+$/, ''))
+  return title.length > 0 && title.every((token) => queryTokens.includes(token))
+}
+
+/** How much a framing word counts when ordering notes, next to a subject word. */
+const FRAMING_WEIGHT = 0.25
+
 function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSearchOptions = {}): KnowledgeSearchResult[] {
   // Reuse the web ranker's tokenizer so conversational framing cannot make
   // thousands of local chunks match on "who", "is", or "what" alone.
-  let queryTokens = Array.from(new Set(tokenizeQuery(searchQuery)))
+  const plainTokens = Array.from(new Set(tokenizeQuery(searchQuery)))
+  const shortTerms = shortTermsInQuery(searchQuery)
+  const split = splitFraming(Array.from(new Set([...plainTokens, ...shortTerms.map((entry) => entry.term)])))
+  // The subject decides what is admitted. Framing words ("what do my notes say
+  // about") only nudge the order of notes the subject already admitted.
+  let queryTokens = split.content
+  const framingTokens = split.framing
   const requestedLimit = Math.max(0, Math.trunc(limit))
-  const entityCoverageRequired = shortEntityQuery(searchQuery, queryTokens)
+  const entityCoverageRequired = queryTokens.length >= 2 && shortEntityQuery(searchQuery, plainTokens)
   const baseDiagnostics: LocalRetrievalDiagnostics = {
     queryTerms: queryTokens,
     anchorTerms: [],
@@ -2940,7 +2956,7 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
     })
   }
 
-  let docFreqs = backend.docFreqs(queryTokens)
+  let docFreqs = backend.docFreqs([...queryTokens, ...framingTokens])
   // Bounded typo recovery for a term absent from the corpus. Person lookups,
   // capitalized names, and numeric identifiers are never rewritten: correcting
   // "Varkaraki" to a one-letter-different surname would admit a
@@ -2948,7 +2964,8 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
   if (!entityCoverageRequired) {
     const correctedTerms: Array<{ from: string; to: string }> = []
     const corrected = queryTokens.map((token) => {
-      if ((docFreqs.get(token) ?? 0) > 0 || /\d/.test(token)) return token
+      // Short terms such as c++ are exact by nature, and are not safe in a pattern.
+      if ((docFreqs.get(token) ?? 0) > 0 || !/^[a-z_]{2,}$/.test(token)) return token
       const original = new RegExp(`(?:^|[^A-Za-z0-9_])(${token})(?![A-Za-z0-9_])`, 'i').exec(searchQuery)?.[1]
       if (original && /^[A-Z]/.test(original)) return token
       const suggestion = backend.suggestTerm(token)
@@ -2958,7 +2975,7 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
     })
     if (correctedTerms.length > 0) {
       queryTokens = Array.from(new Set(corrected))
-      docFreqs = backend.docFreqs(queryTokens)
+      docFreqs = backend.docFreqs([...queryTokens, ...framingTokens])
       baseDiagnostics.queryTerms = queryTokens
       baseDiagnostics.correctedTerms = correctedTerms
     }
@@ -2969,11 +2986,30 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
   const b = 0.75
   const avgdl = backend.avgDocLength() || 1
   const idfByToken = new Map<string, number>()
-  for (const token of queryTokens) {
+  for (const token of [...queryTokens, ...framingTokens]) {
     const df = docFreqs.get(token) ?? 0
     idfByToken.set(token, Math.log(1 + (N - df + 0.5) / (df + 0.5)))
   }
-  const totalQueryWeight = Array.from(idfByToken.values()).reduce((total, value) => total + value, 0) || 1
+
+  // A short question may use an ordinary word the notes do not. Then the words
+  // they do use decide, as long as a passage holds at least half the subject.
+  // One word of two is too little: "bike insurance" is not about a note called
+  // "Bike chain". It counts only when it is the note's whole title. A missing
+  // name, number or C-like term is the subject, so nothing can stand in for it.
+  // Longer questions keep the missing words in their coverage.
+  const isShortQuestion = queryTokens.length <= 4
+  const presentTokens = queryTokens.filter((token) => (docFreqs.get(token) ?? 0) > 0)
+  const absentTokens = queryTokens.filter((token) => (docFreqs.get(token) ?? 0) === 0)
+  const identityTerms = isShortQuestion
+    ? shortTerms.filter((entry) => entry.identity && queryTokens.includes(entry.term)).map((entry) => entry.term)
+    : []
+  const namedTokens = new Set(Array.from(searchQuery.matchAll(/(?<=\S\s+)[A-Z][A-Za-z0-9_]+/g), (match) => match[0].toLowerCase()))
+  const forgiveAbsent = isShortQuestion && absentTokens.length > 0 && presentTokens.length > 0 &&
+    !absentTokens.some((token) => identityTerms.includes(token) || namedTokens.has(token) || /\d/.test(token))
+  // A corrected spelling is a guess, so it earns no more trust than a missing word.
+  const needsHalfOfSubject = forgiveAbsent || (isShortQuestion && baseDiagnostics.correctedTerms != null)
+  const coverageTokens = forgiveAbsent ? presentTokens : queryTokens
+  const totalQueryWeight = coverageTokens.reduce((total, token) => total + (idfByToken.get(token) ?? 0), 0) || 1
 
   // When one short-query term is dramatically rarer than the rest, it carries
   // the identity of the request. For "lyra coder dependencies", a chunk about
@@ -2988,6 +3024,7 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
         positiveDocumentFrequencies[0].df <= Math.max(3, positiveDocumentFrequencies[1].df * 0.25)
       ? [positiveDocumentFrequencies[0].token]
       : []
+  for (const term of identityTerms) if (!anchorTerms.includes(term)) anchorTerms.push(term)
   baseDiagnostics.anchorTerms = anchorTerms
 
   const scored: ScoredKnowledgeCandidate[] = []
@@ -3027,6 +3064,11 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
     }
     if (bm25Score <= 0) continue
     rawMatchedCount += 1
+    for (const token of framingTokens) {
+      const tf = termFreqs.get(token) || 0
+      if (tf <= 0) continue
+      bm25Score += FRAMING_WEIGHT * (idfByToken.get(token) ?? 0) * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * (docLen / avgdl)))
+    }
 
     const weightedCoverage = matchedWeight / totalQueryWeight
     const hasEntityCoverage = !entityCoverageRequired || (
@@ -3034,7 +3076,16 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
       hasDescriptiveEntityContext(ch, queryTokens)
     )
     const hasAnchorCoverage = anchorTerms.every((token) => (termFreqs.get(token) ?? 0) > 0)
-    if (!hasEntityCoverage || !hasAnchorCoverage || weightedCoverage < localCoverageFloor(queryTokens.length)) {
+    // Every identity term is an anchor, so a passage past that check holds it.
+    // C++ is enough alone. A bare letter is not when the notes know another word
+    // of the question: "vitamin C dose" is not about the language.
+    const hasSubject = identityTerms.length > 0 ? (
+      identityTerms.some((term) => term.length > 1) || matchedTermCount > 1 || presentTokens.length === 1
+    ) : (
+      weightedCoverage >= localCoverageFloor(coverageTokens.length) &&
+      (!needsHalfOfSubject || (matchedTermCount * 2 >= queryTokens.length && (matchedTermCount > 1 || titleIsCovered(ch, queryTokens))))
+    )
+    if (!hasEntityCoverage || !hasAnchorCoverage || !hasSubject) {
       rejectedLowCoverage += 1
       continue
     }
@@ -3089,8 +3140,12 @@ function searchKnowledgeCore(searchQuery: string, limit = 10, options: LocalSear
       startLine: ch.startLine,
       endLine: ch.endLine,
       score: bm25Score * boostMultiplier * (entityCoverageRequired ? entityEvidenceMultiplier(ch) : 1),
-      queryCoverage: matchedTermCount / queryTokens.length,
-      queryTermCount: queryTokens.length,
+      // The combined results page applies its own coverage floor, so it must see
+      // the coverage this passage was admitted on.
+      queryCoverage: identityTerms.length > 0
+        ? Math.max(matchedTermCount / coverageTokens.length, weightedCoverage)
+        : matchedTermCount / coverageTokens.length,
+      queryTermCount: coverageTokens.length,
       resourceId: resource?.id,
       resourceLabel: resource?.label,
       indexedAt: resource?.indexedAt,
